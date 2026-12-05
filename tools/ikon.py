@@ -14,8 +14,11 @@ NAVY_BG = "#0B1628"
 def figur():
     logo = Image.open("assets/anindaustam-logo.png").convert("RGBA")
     w, h = logo.size
-    # sol bolum: ev + usta (yazi ve alt cizgi disarida)
-    f = logo.crop((int(w * 0.085), 0, int(w * 0.335), int(h * 0.92)))
+    # sol bolum: ev + usta; yazi ve alt cizgi cokgenle silinir
+    f = logo.crop((int(w * 0.04), 0, int(w * 0.38), h))
+    x0 = int(w * 0.04)
+    sil = [(0.338, 0.42), (0.40, 0.42), (0.40, 1.0), (0.27, 1.0), (0.27, 0.90)]
+    ImageDraw.Draw(f).polygon([(x * w - x0, y * h) for x, y in sil], fill=(0, 0, 0, 0))
     px = f.load()
     for y in range(f.height):
         for x in range(f.width):
@@ -29,7 +32,7 @@ def ikon(boyut=1024):
     im = Image.new("RGBA", (boyut, boyut), (0, 0, 0, 0))
     ImageDraw.Draw(im).rounded_rectangle((0, 0, boyut - 1, boyut - 1), boyut // 5, fill=BRAND)
     f = figur()
-    k = boyut * 0.80 / max(f.size)
+    k = boyut * 0.82 / max(f.size)
     f = f.resize((round(f.width * k), round(f.height * k)), Image.LANCZOS)
     im.alpha_composite(f, ((boyut - f.width) // 2, (boyut - f.height) // 2))
     return im

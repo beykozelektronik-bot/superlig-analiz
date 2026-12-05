@@ -75,6 +75,11 @@ jobs:
         with: { channel: stable, cache: true }
       - run: flutter pub get
       - run: pip install --quiet pillow && python -c "import sys; sys.path.insert(0,'tools'); import ikon; ikon.ikon(512).save('ikon-onizleme.png')"
+      - name: Canli deneme
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          flutter test test_canli 2>&1 | tee canli.txt || { echo "::warning::$(grep -vE '^ *$' canli.txt | tail -n 15 | cut -c1-200 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
       - name: Ekran goruntuleri
         run: |
           set -o pipefail

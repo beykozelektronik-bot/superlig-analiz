@@ -624,89 +624,44 @@ class _HomeScreenState extends State<HomeScreen> {
                             );
                           }
 
-                          // 'Bugün' görünümünde gruplama kuralı:
-                          // Süper Lig (tur.1) EN ÜSTTE, sonra favori ligler, sonra Türkiye, Uluslararası, diğer ülkeler alfabetik.
+                          // 'Bugün': Süper Lig, favoriler, Türkiye, Uluslararası, diğer ülkeler.
                           if (_selectedLeague == null && _searchQuery.isEmpty) {
-                            final Map<String, List<Match>> grouped = {};
-                            final List<String> sectionOrder = [];
-
-                            // Özel sıralama anahtarları ekleyelim
-                            void addMatchToGroup(String key, Match m) {
-                              if (!grouped.containsKey(key)) {
-                                grouped[key] = [];
-                                sectionOrder.add(key);
-                              }
-                              grouped[key]!.add(m);
+                            String ulke(Match m) => League(slug: m.leagueSlug, name: m.leagueName).country;
+                            int sira(Match m) {
+                              if (m.leagueSlug == 'tur.1') return 0;
+                              if (_favoriteSlugs.contains(m.leagueSlug)) return 1;
+                              if (ulke(m) == 'Türkiye') return 2;
+                              if (ulke(m) == 'Uluslararası') return 3;
+                              return 4;
                             }
 
-                            // Süper Lig
-                            final superLigMatches = matches.where((m) => m.leagueSlug == 'tur.1').toList();
-                            if (superLigMatches.isNotEmpty) {
-                              grouped['Süper Lig'] = superLigMatches;
-                              sectionOrder.add('Süper Lig');
+                            final sirali = List<Match>.of(matches)
+                              ..sort((a, b) {
+                                var c = sira(a).compareTo(sira(b));
+                                if (c == 0) c = ulke(a).compareTo(ulke(b));
+                                if (c == 0) c = a.leagueName.compareTo(b.leagueName);
+                                if (c == 0) c = a.date.compareTo(b.date);
+                                return c;
+                              });
+                            final satirlar = <Object>[];
+                            String? onceki;
+                            for (final m in sirali) {
+                              final baslik = '${ulke(m)} · ${m.leagueName.isEmpty ? 'Diğer' : m.leagueName}';
+                              if (baslik != onceki) satirlar.add(baslik);
+                              onceki = baslik;
+                              satirlar.add(m);
                             }
-
-                            // Favori ligler
-                            for (final favSlug in _favoriteSlugs) {
-                              if (favSlug == 'tur.1') continue;
-                              final favMatches = matches.where((m) => m.leagueSlug == favSlug).toList();
-                              if (favMatches.isNotEmpty) {
-                                final leagueObj = _allLeagues.firstWhere(
-                                  (l) => l.slug == favSlug,
-                                  orElse: () => League(slug: favSlug, name: favSlug),
-                                );
-                                addMatchToGroup(leagueObj.name, favMatches.first); // Basitçe lig adına göre
-                                // Tüm eşleşmeleri eklemek için:
-                                grouped[leagueObj.name] = favMatches;
-                              }
-                            }
-
-                            // Diğerlerini ülke / lige göre topla
-                            // Ülke sıralaması: Türkiye (tur), Uluslararası, Diğerleri alfabetik
-                            final List<Match> remaining = matches.where((m) {
-                              if (m.leagueSlug == 'tur.1') return false;
-                              if (_favoriteSlugs.contains(m.leagueSlug)) return false;
-                              return true;
-                            }).toList();
-
-                            // Lig slug'larına göre grupla
-                            final Map<String, List<Match>> leagueGroups = {};
-                            for (var m in remaining) {
-                              final lSlug = m.leagueSlug.isNotEmpty ? m.leagueSlug : 'other';
-                              leagueGroups.putIfAbsent(lSlug, () => []).add(m);
-                            }
-
-                            // Sıralama: Türkiye ligleri (tur.), Uluslararası, Diğer
-                            final sortedSlugs = leagueGroups.keys.toList()..sort((a, b) {
-                              if (a.startsWith('tur')) return -1;
-                              if (b.startsWith('tur')) return 1;
-                              if (a.contains('uefa') || a.contains('fifa')) return -1;
-                              if (b.contains('uefa') || b.contains('fifa')) return 1;
-                              return a.compareTo(b);
-                            });
 
                             return RefreshIndicator(
                               color: kAccent,
                               onRefresh: () async => _loadMatches(),
-                              child: ListView(
+                              child: ListView.builder(
                                 padding: const EdgeInsets.only(top: 8, bottom: 16),
-                                children: [
-                                  if (superLigMatches.isNotEmpty) ...[
-                                    _buildSectionHeader('Süper Lig'),
-                                    ...superLigMatches.map((m) => _buildMatchCard(m)),
-                                  ],
-                                  ...sortedSlugs.map((slug) {
-                                    final list = leagueGroups[slug]!;
-                                    final leagueName = list.first.leagueName.isNotEmpty ? list.first.leagueName : slug;
-                                    return Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        _buildSectionHeader(leagueName),
-                                        ...list.map((m) => _buildMatchCard(m)),
-                                      ],
-                                    );
-                                  }),
-                                ],
+                                itemCount: satirlar.length,
+                                itemBuilder: (context, i) {
+                                  final o = satirlar[i];
+                                  return o is Match ? _buildMatchCard(o) : _buildSectionHeader(o as String);
+                                },
                               ),
                             );
                           }

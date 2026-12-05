@@ -175,7 +175,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Boş bırakılırsa varsayılan ücretsiz sunucular ve yedek sistemler kullanılır.',
+                                'Boş bırakılırsa anahtarsız Pollinations servisi kullanılır.',
                                 style: theme.textTheme.bodySmall?.copyWith(
                                   color: theme.colorScheme.onSurface.withOpacity(0.7),
                                 ),
