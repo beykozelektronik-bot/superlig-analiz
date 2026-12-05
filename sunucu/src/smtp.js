@@ -3,6 +3,7 @@
 // Ayar boşsa yapilandirildi=false olur; e-posta gerektiren özellikler düzgün bir uyarı verir (çökmez).
 import net from 'node:net';
 import tls from 'node:tls';
+import { randomBytes } from 'node:crypto';
 
 const b64 = (s) => Buffer.from(s, 'utf8').toString('base64');
 const baslikKodla = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?=`);
@@ -17,13 +18,13 @@ export function smtpKur({ host = '', port = 465, kullanici = '', parola = '', go
     const kimden = gonderen || kullanici;
     const adres = (kimden.match(/<([^>]+)>/)?.[1] ?? kimden).trim();
     return new Promise((coz, red) => {
-      let soket, tampon = '', adim = 0, bitti = false, starttlsYapildi = false;
-      const bitir = (hata) => { if (bitti) return; bitti = true; try { hata ? soket.destroy() : soket.end(); } catch { /* kapali */ } hata ? red(hata) : coz(true); };
+      let soket, tampon = '', adim = 0, bitti = false, starttlsYapildi = false, sonCevap = '';
+      const bitir = (hata) => { if (bitti) return; bitti = true; try { hata ? soket.destroy() : soket.end(); } catch { /* kapali */ } hata ? red(hata) : coz(sonCevap || true); };
       const zaman = setTimeout(() => bitir(new Error('SMTP zaman aşımı')), 20_000); zaman.unref?.();
       const yaz = (s) => soket.write(`${s}\r\n`);
       const mesaj = [
         `From: ${baslikKodla(kimden.replace(/<.*>/, '').trim() || 'Anında Maç Analizi')} <${adres}>`, `To: <${kime}>`, `Subject: ${baslikKodla(konu)}`,
-        'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', `Date: ${new Date().toUTCString()}`, '',
+        `Message-ID: <${Date.now()}.${randomBytes(8).toString('hex')}@${adres.split('@')[1] || 'anindaustam.com.tr'}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', `Date: ${new Date().toUTCString()}`, '',
         ...(b64(metin).match(/.{1,76}/g) ?? []),
       ].join('\r\n');
       // Adım makinesi: her sunucu cevabı (3 haneli kod) bir sonraki komutu tetikler
@@ -38,7 +39,7 @@ export function smtpKur({ host = '', port = 465, kullanici = '', parola = '', go
         /* 3 MAIL */ (k) => { if (k !== 250) return false; yaz(`RCPT TO:<${kime}>`); return true; },
         /* 4 RCPT */ (k) => { if (k !== 250 && k !== 251) return false; yaz('DATA'); return true; },
         /* 5 DATA */ (k) => { if (k !== 354) return false; yaz(`${mesaj.replace(/^\./gm, '..')}\r\n.`); return true; },
-        /* 6 gönderildi */ (k) => { if (k !== 250) return false; yaz('QUIT'); clearTimeout(zaman); bitir(); return true; },
+        /* 6 gönderildi */ (k, satir) => { if (k !== 250) return false; sonCevap = satir; yaz('QUIT'); clearTimeout(zaman); bitir(); return true; },
       ];
       const satirIsle = (satir) => {
         if (bitti) return;
@@ -49,7 +50,7 @@ export function smtpKur({ host = '', port = 465, kullanici = '', parola = '', go
           soket = tls.connect({ socket: soket, servername: host, rejectUnauthorized: sertifikaDogrula }, () => { starttlsYapildi = true; adim = 1; yaz('EHLO mac.anindaustam.com.tr'); });
           soket.on('data', veriIsle); soket.on('error', (e) => bitir(e)); return;
         }
-        const tamam = adimlar[adim](kod);
+        const tamam = adimlar[adim](kod, satir);
         if (!tamam) return bitir(new Error(`SMTP hatası (${satir.slice(0, 120)})`));
         if (adim < 10 && adim !== 6) adim++; else if (adim === 6) adim = 99;
       };

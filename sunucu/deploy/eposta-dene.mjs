@@ -19,7 +19,8 @@ const smtp = smtpKur({
   parola: ayar.SMTP_PAROLA || '', gonderen: ayar.SMTP_GONDEREN || '', sertifikaDogrula: ayar.SMTP_SERTIFIKA_DOGRULA !== '0',
 });
 try {
-  await smtp.gonder({ kime, konu: 'Anında Maç Analizi: deneme e-postası', metin: 'Bu bir deneme e-postasıdır. E-posta ayarları doğru çalışıyor.\n\nAnında Ustam tarafından yapılmıştır\n' });
+  const cevap = await smtp.gonder({ kime, konu: 'Anında Maç Analizi: deneme e-postası', metin: 'Bu bir deneme e-postasıdır. E-posta ayarları doğru çalışıyor.\n\nAnında Ustam tarafından yapılmıştır\n' });
+  console.log(`Sunucu cevabı: ${cevap}`);
   console.log(`BAŞARILI: ${kime} adresine deneme e-postası gönderildi. Gelen kutusunu (ve gereksiz klasörünü) kontrol edin.`);
 } catch (e) {
   const m = String(e?.message ?? e);
