@@ -248,7 +248,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16.0),
       child: Column(
-        crossAxisAlignment: CrossAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeaderCard(context),
           const SizedBox(height: 16),
@@ -338,7 +338,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          crossAxisAlignment: CrossAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Maç Sonucu Tahmini (90 Dakika)',
@@ -377,7 +377,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          crossAxisAlignment: CrossAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Devre Tahminleri',
@@ -438,7 +438,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          crossAxisAlignment: CrossAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'Gol ve Skor Tahminleri',
@@ -468,7 +468,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                     skorTahmini,
                     style: TextStyle(
                       fontSize: 22,
-                      fontWeight: FontWeight.extrabold,
+                      fontWeight: FontWeight.w800,
                       color:
                           Theme.of(context).colorScheme.onPrimaryContainer,
                     ),
@@ -503,7 +503,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          crossAxisAlignment: CrossAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
               'İstatistik Tahmin Aralıkları',
@@ -617,7 +617,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          crossAxisAlignment: CrossAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -664,7 +664,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
-          crossAxisAlignment: CrossAlignment.start,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
               children: [
@@ -693,7 +693,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             if (veriNotu.isNotEmpty) ...[
               const SizedBox(height: 12),
               Row(
-                crossAxisAlignment: CrossAlignment.start,
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Icon(
                     Icons.info_outline,
@@ -780,7 +780,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     int val2,
   ) {
     return Column(
-      crossAxisAlignment: CrossAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,

@@ -112,7 +112,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             subtitle: Padding(
                               padding: const EdgeInsets.only(top: 6.0),
                               child: Column(
-                                crossAxisAlignment: CrossAlignment.start,
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text('Sağlayıcı: ${item.provider}'),
                                   const SizedBox(height: 2),
