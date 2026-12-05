@@ -48,7 +48,7 @@ class AppFooter extends StatelessWidget {
             ),
             const SizedBox(height: 6.0),
             const Text(
-              'Anında Ustam tarafından yapıldı',
+              'Anında Ustam tarafından yapılmıştır',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 11.0,

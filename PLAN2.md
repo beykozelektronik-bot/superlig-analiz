@@ -1,6 +1,6 @@
 # Sürüm 2 sözleşmesi (PLAN.md ile çelişirse BU geçerli)
 
-Uygulama adı "Maç Analizi". "Anında Yazılım" ve "Süper Lig Analiz" metni HİÇBİR yerde geçmez. Paket adı superlig_analiz aynı kalır.
+Uygulama adı "Maç Analizi". Eski firma ibaresi ve "Süper Lig Analiz" metni HİÇBİR yerde geçmez. Paket adı superlig_analiz aynı kalır.
 Paketler: http, flutter_secure_storage, shared_preferences, url_launcher. Başka paket yok.
 
 ## Renkler (yalnızca koyu tema; açık tema ve tema seçimi KALDIRILDI)

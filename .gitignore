@@ -9,3 +9,5 @@ build/
 KONTROL.json
 *.env
 test_screens/cikti/
+.yedek/
+.usta-yedek/

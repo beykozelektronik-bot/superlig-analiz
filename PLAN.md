@@ -70,7 +70,7 @@ const Color kPrimary = Color(0xFF0B6E4F), kSecondary = Color(0xFFF2A900), kBackg
 ThemeData buildTheme(Brightness b);
 
 ### lib/widgets/footer.dart
-class AppFooter extends StatelessWidget : küçük ortalanmış yazı "Anında Yazılım tarafından yapılmıştır" ve altında seçilebilir metin "https://anindaustam.com.tr" (SelectableText). SafeArea(top:false) içinde.
+class AppFooter extends StatelessWidget : küçük ortalanmış yazı "Anında Ustam tarafından yapılmıştır" ve altında seçilebilir metin "https://anindaustam.com.tr" (SelectableText). SafeArea(top:false) içinde.
 
 ### lib/main.dart
 void main() ; class SuperLigApp extends StatefulWidget; static final ValueNotifier<ThemeMode> themeNotifier; açılışta AppStorage'dan tema okunur; MaterialApp(home: const HomeScreen()), debug bandı kapalı.

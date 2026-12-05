@@ -13,7 +13,7 @@ class SuperLigApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Maç Analizi',
+      title: 'Anında Maç Analizi',
       debugShowCheckedModeBanner: false,
       theme: buildTheme(),
       home: const SplashScreen(),

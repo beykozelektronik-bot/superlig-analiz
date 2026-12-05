@@ -49,7 +49,7 @@ export default {
     const url = new URL(request.url);
 
     if (request.method === 'GET' && url.pathname === '/') {
-      return new Response('Maç Analizi Worker aktif ve çalışıyor.', {
+      return new Response('Anında Maç Analizi Worker aktif ve çalışıyor.', {
         status: 200,
         headers: { 'Content-Type': 'text/plain; charset=utf-8' },
       });

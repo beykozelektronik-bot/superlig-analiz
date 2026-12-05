@@ -147,7 +147,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(
-          _analysis != null ? _analysis!.title : 'Maç Analizi',
+          _analysis != null ? _analysis!.title : 'Anında Maç Analizi',
         ),
       ),
       body: Center(

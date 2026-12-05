@@ -494,7 +494,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Maç Analizi', style: TextStyle(fontWeight: FontWeight.w800)),
+        title: const Text('Anında Maç Analizi', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
           IconButton(
             tooltip: 'Yenile',

@@ -11,7 +11,7 @@ https://dash.cloudflare.com/sign-up → e-posta ve şifre → e-postanızı onay
 
 ## 3. Worker oluşturun
 1. Sol menü **Workers & Pages** (Compute altında) → **Create** → **Start with Hello World**.
-2. Ad: `mac-analizi` → **Deploy**.
+2. Ad: `aninda-mac-analizi` → **Deploy**.
 3. **Edit code** → soldaki dosyanın tamamını silin → bu klasördeki `worker.js` içeriğini yapıştırın → **Deploy**.
 
 ## 4. Anahtarları gizli olarak ekleyin
@@ -22,7 +22,7 @@ Worker sayfası → **Settings** → **Variables and Secrets** → **Add**:
 **Deploy** deyin. Anahtarları başka hiçbir yere (uygulama, GitHub, sohbet) yazmayın.
 
 ## 5. Adresi uygulamaya bağlayın
-Worker adresi şuna benzer: `https://mac-analizi.HESAPADI.workers.dev`
+Worker adresi şuna benzer: `https://aninda-mac-analizi.HESAPADI.workers.dev`
 - Tarayıcıda açınca "aktif ve çalışıyor" yazmalı.
 - Uygulamada **Ayarlar → Ücretsiz → Sunucu adresi** alanına yapıştırıp **Kaydet**.
 
