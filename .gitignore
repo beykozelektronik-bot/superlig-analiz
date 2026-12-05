@@ -11,3 +11,5 @@ KONTROL.json
 test_screens/cikti/
 .yedek/
 .usta-yedek/
+sunucu/node_modules/
+*.db

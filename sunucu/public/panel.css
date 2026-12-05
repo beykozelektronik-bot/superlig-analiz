@@ -1,0 +1,62 @@
+:root {
+  --zemin: #0B1628;
+  --yuzey: #13213D;
+  --marka: #1B3A6B;
+  --turuncu: #F7841E;
+  --turuncu-bas: #D96F12;
+  --yazi: #FFFFFF;
+  --yazi2: #A9B8D0;
+  --yesil: #2ECC71;
+  --kirmizi: #E53935;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--zemin); color: var(--yazi); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+.gizli { display: none !important; }
+.ust { display: flex; align-items: center; gap: 12px; padding: 10px 16px; background: var(--yuzey); border-bottom: 1px solid var(--marka); }
+.ust h1 { font-size: 17px; margin: 0; flex: 1; }
+.logo img, .alt img { height: 34px; background: #fff; border-radius: 10px; padding: 4px 8px; display: block; }
+main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+.kart { background: var(--yuzey); border: 1px solid var(--marka); border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.kart.dar { max-width: 420px; margin: 40px auto; }
+h2, h3 { margin: 0 0 12px; }
+label { display: block; color: var(--yazi2); font-size: 13px; margin-bottom: 10px; }
+input, select, textarea { display: block; width: 100%; margin-top: 4px; padding: 9px 11px; border-radius: 10px; border: 1px solid var(--marka); background: var(--zemin); color: var(--yazi); font: inherit; }
+textarea { resize: vertical; }
+input:focus, select:focus, textarea:focus { outline: 2px solid var(--turuncu); outline-offset: 1px; }
+button { background: var(--turuncu); color: #fff; border: 0; border-radius: 12px; padding: 9px 16px; font: inherit; font-weight: 600; cursor: pointer; }
+button:hover { background: var(--turuncu-bas); }
+button.ikincil { background: var(--marka); }
+button.kirmizi { background: var(--kirmizi); }
+button.yesil { background: #1f9d55; }
+button:disabled { opacity: .5; cursor: default; }
+.hata { color: #ff8a80; min-height: 1.2em; }
+.bilgi { color: var(--yesil); min-height: 1.2em; }
+.kucuk { color: var(--yazi2); font-size: 13px; }
+.anahtar { font-family: ui-monospace, monospace; font-size: 18px; letter-spacing: 2px; background: var(--zemin); padding: 10px; border-radius: 10px; word-break: break-all; }
+.sekmeler { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.sekmeler button { background: var(--yuzey); border: 1px solid var(--marka); }
+.sekmeler button.secili { background: var(--turuncu); border-color: var(--turuncu); }
+.rozet { background: var(--kirmizi); border-radius: 10px; padding: 0 7px; font-size: 12px; margin-left: 4px; }
+.kutular { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; }
+.kutu { background: var(--yuzey); border: 1px solid var(--marka); border-radius: 14px; padding: 14px; }
+.kutu b { display: block; font-size: 24px; color: var(--turuncu); }
+.kutu span { color: var(--yazi2); font-size: 13px; }
+.arac { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 8px; align-items: center; }
+.arac input, .arac select { width: auto; flex: 1; min-width: 160px; margin: 0; }
+.satir { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; }
+.satir label { flex: 1; min-width: 160px; }
+.satir button { margin-bottom: 10px; }
+.tablo-kap { overflow-x: auto; }
+table { width: 100%; border-collapse: collapse; background: var(--yuzey); border-radius: 12px; overflow: hidden; }
+th, td { padding: 8px 10px; text-align: left; border-bottom: 1px solid var(--marka); font-size: 14px; white-space: nowrap; }
+th { color: var(--yazi2); font-weight: 600; }
+td .kod { font-family: ui-monospace, monospace; color: var(--turuncu); font-weight: 700; }
+tr.tikla { cursor: pointer; }
+tr.tikla:hover { background: var(--marka); }
+.durum-bekliyor { color: var(--turuncu); }
+.durum-onaylandi, .durum-tamam { color: var(--yesil); }
+.durum-reddedildi, .durum-hata { color: #ff8a80; }
+.durum-iptal { color: var(--yazi2); }
+td button { padding: 5px 10px; font-size: 13px; margin-right: 4px; }
+.alt { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 24px 16px; color: var(--yazi2); font-size: 13px; }
+@media (max-width: 600px) { .ust h1 { font-size: 15px; } }

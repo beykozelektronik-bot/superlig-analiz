@@ -1,0 +1,144 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Yönetim · Anında Maç Analizi</title>
+<link rel="stylesheet" href="/yonetim/panel.css">
+<script src="/yonetim/panel.js" defer></script>
+</head>
+<body>
+<header class="ust">
+  <a class="logo" href="https://anindaustam.com.tr" target="_blank" rel="noopener"><img src="/yonetim/logo.png" alt="Anında Ustam"></a>
+  <h1>Anında Maç Analizi · Yönetim</h1>
+  <button id="cikisBtn" class="ikincil gizli">Çıkış</button>
+</header>
+
+<main>
+  <!-- Giriş -->
+  <section id="girisBolum" class="kart dar">
+    <h2>Yönetici girişi</h2>
+    <form id="girisForm">
+      <label>E-posta<input type="email" id="gEposta" autocomplete="username" required maxlength="254"></label>
+      <label>Parola<input type="password" id="gParola" autocomplete="current-password" required maxlength="200"></label>
+      <button type="submit">Devam</button>
+    </form>
+    <form id="totpForm" class="gizli">
+      <p>Telefondaki doğrulama uygulamasında (Google Authenticator vb.) görünen 6 haneli kodu girin.</p>
+      <label>Doğrulama kodu<input id="tKod" inputmode="numeric" autocomplete="one-time-code" pattern="\d{6}" maxlength="6" required></label>
+      <button type="submit">Giriş yap</button>
+    </form>
+    <form id="kurulumForm" class="gizli">
+      <p id="kurulumMesaj"></p>
+      <label>E-postadaki 6 haneli kod<input id="kEposta" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label>
+      <button type="submit">Kodu onayla</button>
+    </form>
+    <form id="kurulum2Form" class="gizli">
+      <p>Doğrulama uygulamasında <b>Hesap ekle → Kurulum anahtarı gir</b> seçip şu anahtarı yazın (zamana dayalı):</p>
+      <p class="anahtar" id="totpGizli"></p>
+      <p class="kucuk">Hesap adı: Anında Maç Analizi. Bu anahtarı kimseyle paylaşmayın.</p>
+      <label>Uygulamada görünen 6 haneli kod<input id="k2Kod" inputmode="numeric" pattern="\d{6}" maxlength="6" required></label>
+      <button type="submit">Kurulumu bitir</button>
+    </form>
+    <p id="girisHata" class="hata" role="alert"></p>
+  </section>
+
+  <!-- Panel -->
+  <section id="panelBolum" class="gizli">
+    <nav class="sekmeler">
+      <button data-sekme="ozet" class="secili">Özet</button>
+      <button data-sekme="odemeler">Ödemeler <span id="bekleyenRozet" class="rozet gizli"></span></button>
+      <button data-sekme="uyeler">Üyeler</button>
+      <button data-sekme="analizler">Analizler</button>
+      <button data-sekme="ayarlar">Fiyat ve ayarlar</button>
+      <button data-sekme="kayit">İşlem kaydı</button>
+    </nav>
+    <p id="panelMesaj" class="bilgi" role="status"></p>
+
+    <div id="sekme-ozet" class="sekme">
+      <div class="kutular" id="ozetKutular"></div>
+    </div>
+
+    <div id="sekme-odemeler" class="sekme gizli">
+      <div class="arac">
+        <select id="odemeDurum">
+          <option value="bekliyor">Onay bekleyenler</option>
+          <option value="onaylandi">Onaylananlar</option>
+          <option value="reddedildi">Reddedilenler</option>
+          <option value="iptal">İptal edilenler</option>
+          <option value="hepsi">Hepsi</option>
+        </select>
+        <input id="odemeAra" placeholder="Açıklama kodu veya e-posta ara" maxlength="100">
+        <button id="odemeYenile" class="ikincil">Yenile</button>
+      </div>
+      <p class="kucuk">Banka hesabına gelen havalenin açıklamasındaki kodu (AMA-…) ve tutarı buradakiyle karşılaştırıp onaylayın. Onaylayınca kredi hemen üyenin hesabına geçer.</p>
+      <div class="tablo-kap"><table id="odemeTablo"></table></div>
+    </div>
+
+    <div id="sekme-uyeler" class="sekme gizli">
+      <div class="arac">
+        <input id="uyeAra" placeholder="E-posta ara" maxlength="100">
+        <button id="uyeAraBtn" class="ikincil">Ara</button>
+      </div>
+      <div class="tablo-kap"><table id="uyeTablo"></table></div>
+      <div id="uyeDetay" class="kart gizli"></div>
+    </div>
+
+    <div id="sekme-analizler" class="sekme gizli">
+      <div class="tablo-kap"><table id="analizTablo"></table></div>
+    </div>
+
+    <div id="sekme-ayarlar" class="sekme gizli">
+      <div class="kart">
+        <h3>Analiz fiyatları (kredi)</h3>
+        <div class="satir">
+          <label>Normal maç<input type="number" id="fNormal" min="1" max="10000"></label>
+          <label>Derbi / Şampiyonlar Ligi / Final<input type="number" id="fOzel" min="1" max="10000"></label>
+          <button id="fiyatKaydet">Fiyatları kaydet</button>
+        </div>
+      </div>
+      <div class="kart">
+        <h3>Kredi paketleri</h3>
+        <p class="kucuk">Her satır: TL tutarı = verilecek kredi. Örnek: 100=110</p>
+        <textarea id="paketler" rows="4"></textarea>
+        <button id="paketKaydet">Paketleri kaydet</button>
+      </div>
+      <div class="kart">
+        <h3>Havale bilgileri</h3>
+        <div class="satir">
+          <label>IBAN<input id="iban" maxlength="34" placeholder="TR.."></label>
+          <label>Hesap sahibi<input id="ibanAd" maxlength="80"></label>
+          <label>Banka<input id="banka" maxlength="80"></label>
+          <button id="ibanKaydet">Kaydet</button>
+        </div>
+      </div>
+      <div class="kart">
+        <h3>Pahalı (özel) maç kuralları</h3>
+        <p class="kucuk">Derbi: iki takım da bu listedeyse. Her satıra bir takım.</p>
+        <textarea id="derbi" rows="5"></textarea>
+        <button id="derbiKaydet">Derbi takımlarını kaydet</button>
+        <p class="kucuk">Özel ligler (lig kodu, her satıra bir tane). Örnek: uefa.champions. Adında "Final" geçen maçlar otomatik özel sayılır.</p>
+        <textarea id="ozelLig" rows="3"></textarea>
+        <button id="ozelLigKaydet">Özel ligleri kaydet</button>
+      </div>
+      <div class="kart">
+        <h3>Yapay zeka sırası</h3>
+        <p class="kucuk">Analizde bu sırayla denenir; biri cevap vermezse sıradakine geçilir. Anahtarı olanlar: <span id="yzHazir"></span></p>
+        <input id="yzSirasi" maxlength="200">
+        <button id="yzKaydet">Kaydet</button>
+      </div>
+    </div>
+
+    <div id="sekme-kayit" class="sekme gizli">
+      <div class="tablo-kap"><table id="kayitTablo"></table></div>
+    </div>
+  </section>
+</main>
+
+<footer class="alt">
+  <a href="https://anindaustam.com.tr" target="_blank" rel="noopener"><img src="/yonetim/logo.png" alt="Anında Ustam"></a>
+  <span>Anında Ustam tarafından yapılmıştır</span>
+</footer>
+</body>
+</html>

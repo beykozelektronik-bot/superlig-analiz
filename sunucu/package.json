@@ -1,0 +1,12 @@
+{
+  "name": "aninda-mac-analizi-sunucu",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Anında Maç Analizi sunucusu (Node.js 22+, node:sqlite). Dış bağımlılık yok.",
+  "engines": { "node": ">=22.5" },
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test"
+  }
+}
