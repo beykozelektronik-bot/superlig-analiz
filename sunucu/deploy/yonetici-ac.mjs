@@ -7,13 +7,22 @@ import http from 'node:http';
 const ADRES = 'http://127.0.0.1:8096';
 const HOST = 'mac.anindaustam.com.tr';
 
+// Tek okuyucu: giriş kapanırsa (Ctrl+C / Ctrl+D) anlaşılır bir mesajla çıkılır
+const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: process.stdin.isTTY === true });
+let gizliMod = false;
+const asilYaz = rl._writeToOutput.bind(rl);
+rl._writeToOutput = (s) => {
+  if (!gizliMod) return asilYaz(s);
+  if (s.includes('\n') || s.includes('\r')) return asilYaz('\n');
+  return asilYaz('*'.repeat(s.length));
+};
+rl.on('close', () => { console.log('\nİptal edildi. Tekrar başlatmak için komutu yeniden çalıştırın.'); process.exit(1); });
+
 function sor(soru, gizli = false) {
   return new Promise((coz) => {
-    const rl = readline.createInterface({ input: process.stdin, output: process.stdout, terminal: true });
-    if (gizli) {
-      rl._writeToOutput = (s) => { if (s.includes(soru)) rl.output.write(s); else rl.output.write(s.includes('\n') ? '\n' : '*'); };
-    }
-    rl.question(soru, (c) => { rl.close(); coz(c.trim()); });
+    gizliMod = false;
+    rl.question(soru, (c) => { gizliMod = false; coz(c.trim()); });
+    gizliMod = gizli;
   });
 }
 
@@ -50,11 +59,11 @@ try {
       await istek('/api/dogrula', { eposta, kod, cihaz: 'kurulum' });
       console.log(`BAŞARILI: ${eposta} hesabı açıldı ve doğrulandı.`);
       console.log(`Şimdi tarayıcıda https://${HOST}/yonetim adresine bu e-posta ve parolayla girin.`);
-      process.exit(0);
+      rl.removeAllListeners('close'); rl.close(); process.exit(0);
     } catch (e) { console.log(`HATA: ${e.message}`); }
   }
-  process.exit(1);
+  rl.removeAllListeners('close'); rl.close(); process.exit(1);
 } catch (e) {
   console.log(`HATA: ${e.message}`);
-  process.exit(1);
+  rl.removeAllListeners('close'); rl.close(); process.exit(1);
 }
