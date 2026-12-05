@@ -129,7 +129,10 @@ export function uygulamaOlustur({
   // ---------- E-posta kodları ----------
   async function kodGonder(k, tur) {
     const anahtar = `${tur}:${k.id}`;
-    if (sinir.kodGonderDk.engelli(anahtar) || sinir.kodGonderSaat.engelli(anahtar)) return false;
+    if (sinir.kodGonderDk.engelli(anahtar) || sinir.kodGonderSaat.engelli(anahtar)) {
+      log.log?.(`[eposta] sınır nedeniyle gönderilmedi (${tur}, kullanıcı ${k.id})`);
+      return false;
+    }
     sinir.kodGonderDk.say(anahtar); sinir.kodGonderSaat.say(anahtar);
     const kod = kodUret();
     islem(db, () => {
@@ -144,7 +147,8 @@ export function uygulamaOlustur({
     const [konu, amac] = konular[tur];
     const metin = `Merhaba,\n\n${amac} için kodunuz: ${kod}\n\nKod 15 dakika geçerlidir. Bu isteği siz yapmadıysanız bu e-postayı dikkate almayın.\n\nAnında Ustam tarafından yapılmıştır\nhttps://anindaustam.com.tr\n`;
     try {
-      await smtp.gonder({ kime: k.eposta, konu, metin });
+      const cevap = await smtp.gonder({ kime: k.eposta, konu, metin });
+      log.log?.(`[eposta] gönderildi (${tur}, kullanıcı ${k.id}): ${String(cevap).slice(0, 120)}`);
       return true;
     } catch (e) {
       log.error?.(`[eposta] gönderilemedi (${tur}, kullanıcı ${k.id}): ${String(e?.message ?? e).slice(0, 160)}`);
