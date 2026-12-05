@@ -16,7 +16,7 @@ Node.js 22 + SQLite (node:sqlite), dış paket yok. Sadece 127.0.0.1:8096 dinler
 4. `sudo systemctl start mac-analiz`
 
 ## Telefon kaybolursa (yönetici iki adımlı doğrulamayı sıfırlama)
-`sudo -u mac-analiz sqlite3 /var/lib/mac-analiz/mac.db "UPDATE kullanicilar SET totp_acik=0, totp_gizli=NULL WHERE eposta='admin@anindaustam.com.tr'"`
+`sudo -u mac-analiz sqlite3 /var/lib/mac-analiz/mac.db "UPDATE kullanicilar SET totp_acik=0, totp_gizli=NULL WHERE eposta='anindaustam@gmail.com'"`
 Sonraki girişte e-posta kodu ile yeniden kurulur.
 
 Anında Ustam tarafından yapılmıştır — https://anindaustam.com.tr

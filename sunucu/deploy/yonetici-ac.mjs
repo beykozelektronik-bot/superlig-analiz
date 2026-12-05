@@ -38,7 +38,7 @@ function istek(yol, govde) {
 }
 
 try {
-  const eposta = (await sor('E-posta [admin@anindaustam.com.tr]: ')) || 'admin@anindaustam.com.tr';
+  const eposta = (await sor('E-posta [anindaustam@gmail.com]: ')) || 'anindaustam@gmail.com';
   const parola = await sor('Parola (en az 8 karakter, harf ve rakam): ', true);
   const tekrar = await sor('Parola tekrar: ', true);
   if (parola !== tekrar) throw new Error('Parolalar aynı değil.');
