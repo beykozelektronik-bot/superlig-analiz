@@ -29,7 +29,8 @@ fi
 echo "[1/8] Diğer sitelerin şu anki durumu (sonra karşılaştırılacak)"
 declare -A ONCE
 for s in $DIGER_SITELER; do
-  ONCE[$s]=$(curl -s -o /dev/null -m 8 -w '%{http_code}' "https://$s/" || echo 000)
+  # Sunucu kendi dış IP'sine ulaşamayabilir; bu yüzden Caddy'ye doğrudan (127.0.0.1:443) sorulur
+  ONCE[$s]=$(curl -s -o /dev/null -m 8 -w '%{http_code}' --resolve "$s:443:127.0.0.1" "https://$s/" || true)
   echo "  $s -> ${ONCE[$s]}"
 done
 
@@ -148,12 +149,12 @@ echo "[8/8] Kontrol: diğer siteler hâlâ aynı mı?"
 sleep 2
 SORUN=0
 for s in $DIGER_SITELER; do
-  SONRA=$(curl -s -o /dev/null -m 8 -w '%{http_code}' "https://$s/" || echo 000)
-  if [ "$SONRA" = "${ONCE[$s]}" ]; then echo "  TAMAM  $s -> $SONRA (önce de ${ONCE[$s]})"
+  SONRA=$(curl -s -o /dev/null -m 8 -w '%{http_code}' --resolve "$s:443:127.0.0.1" "https://$s/" || true)
+  if [ "$SONRA" = "${ONCE[$s]}" ] && [ "$SONRA" != 000 ]; then echo "  TAMAM  $s -> $SONRA (önce de ${ONCE[$s]})"
   else echo "  DİKKAT $s -> $SONRA (önce ${ONCE[$s]})"; SORUN=1; fi
 done
 echo "  Anında Ailem servisi: $(systemctl is-active aile-sunucu 2>/dev/null || echo bilinmiyor)"
-MAC=$(curl -s -m 10 "https://$ALAN/api/saglik" || true)
+MAC=$(curl -s -m 10 --resolve "$ALAN:443:127.0.0.1" "https://$ALAN/api/saglik" || true)
 echo "  https://$ALAN/api/saglik -> ${MAC:-cevap yok (alan adı kaydı henüz yayılmamış olabilir)}"
 [ "$SORUN" = 0 ] && echo "Kurulum tamam." || echo "UYARI: Bir sitenin durumu değişti, yukarıya bakın."
 echo
