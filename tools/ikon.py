@@ -5,7 +5,7 @@ kullanim: python tools/ikon.py android|windows
 import os
 import sys
 
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFilter
 
 BRAND = (27, 58, 107, 255)   # #1B3A6B
 NAVY_BG = "#0B1628"
@@ -13,19 +13,25 @@ NAVY_BG = "#0B1628"
 
 def figur():
     logo = Image.open("assets/anindaustam-logo.png").convert("RGBA")
+    zemin = Image.new("RGBA", logo.size, "white")
+    zemin.alpha_composite(logo)
     w, h = logo.size
     # sol bolum: ev + usta; yazi ve alt cizgi cokgenle silinir
-    f = logo.crop((0, 0, int(w * 0.38), h))
-    x0 = 0
-    sil = [(0.343, 0.44), (0.40, 0.44), (0.40, 1.0), (0.29, 1.0), (0.29, 0.92)]
-    ImageDraw.Draw(f).polygon([(x * w - x0, y * h) for x, y in sil], fill=(0, 0, 0, 0))
-    px = f.load()
+    f = zemin.crop((0, 0, int(w * 0.38), h)).convert("RGB")
+    sil = [(0.332, 0.45), (0.40, 0.45), (0.40, 1.0), (0.275, 1.0), (0.275, 0.92)]
+    ImageDraw.Draw(f).polygon([(x * w, y * h) for x, y in sil], fill="white")
+    # buyut, gurultuyu temizle, duz renklere ayir (turuncu / beyaz / saydam)
+    f = f.resize((f.width * 3, f.height * 3), Image.BICUBIC).filter(ImageFilter.MedianFilter(5))
+    sonuc = Image.new("RGBA", f.size, (0, 0, 0, 0))
+    giris, cikis = f.load(), sonuc.load()
     for y in range(f.height):
         for x in range(f.width):
-            r, g, b, a = px[x, y]
-            if a and b >= r:  # lacivert kisimlar koyu zeminde gorunsun diye beyaza cevrilir
-                px[x, y] = (255, 255, 255, a if r < 200 else 0)
-    return f.crop(f.getbbox())
+            r, g, b = giris[x, y]
+            if r > 170 and r - b > 90:
+                cikis[x, y] = (247, 132, 30, 255)
+            elif (r * 3 + g * 6 + b) // 10 < 140:
+                cikis[x, y] = (255, 255, 255, 255)
+    return sonuc.crop(sonuc.getbbox())
 
 
 def ikon(boyut=1024):
