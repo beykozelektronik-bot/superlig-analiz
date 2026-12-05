@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../theme.dart';
 import '../widgets/footer.dart';
+import '../api/sunucu.dart';
+import 'auth.dart';
 import 'home.dart';
 
 class SplashScreen extends StatefulWidget {
@@ -18,15 +20,21 @@ class _SplashScreenState extends State<SplashScreen> {
   @override
   void initState() {
     super.initState();
-    _timer = Timer(const Duration(milliseconds: 1500), () {
-      if (mounted) {
-        Navigator.of(context).pushReplacement(
-          MaterialPageRoute<void>(
-            builder: (context) => HomeScreen(),
-          ),
-        );
-      }
-    });
+    _timer = Timer(const Duration(milliseconds: 1500), _devam);
+  }
+
+  /// Oturum varsa ana ekran, yoksa giriş ekranı.
+  Future<void> _devam() async {
+    bool oturum = false;
+    try {
+      oturum = await SunucuApi.instance.oturumVar();
+    } catch (_) {}
+    if (!mounted) return;
+    Navigator.of(context).pushReplacement(
+      MaterialPageRoute<void>(
+        builder: (context) => oturum ? HomeScreen() : const AuthScreen(),
+      ),
+    );
   }
 
   @override

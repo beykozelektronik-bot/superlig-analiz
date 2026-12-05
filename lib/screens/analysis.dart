@@ -1,12 +1,14 @@
+import 'dart:convert';
 import 'package:flutter/material.dart';
-import '../ai/ai_client.dart';
 import '../ai/prompt.dart';
+import '../api/sunucu.dart';
 import '../data/repository.dart';
 import '../models.dart';
 import '../storage.dart';
 import '../theme.dart';
 import '../widgets/footer.dart';
-import 'settings.dart';
+import 'auth.dart';
+import 'credits.dart';
 
 class AnalysisScreen extends StatefulWidget {
   final Match? match;
@@ -39,76 +41,80 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     }
   }
 
+  String? _istekId;
+
   Future<void> _startAnalysis() async {
     if (!mounted) return;
     if (widget.match == null) return;
+    final match = widget.match!;
+    final api = SunucuApi.instance;
 
     setState(() {
       _isLoading = true;
       _errorMessage = null;
       _missingKey = false;
-      _statusMessage = 'Ayarlar ve sağlayıcı kontrol ediliyor...';
+      _statusMessage = 'Analiz ücreti hesaplanıyor...';
     });
 
     try {
-      final provider = await AppStorage.instance.provider();
+      // 1) Fiyatı sunucudan al ve kullanıcıya onaylat
+      final fiyat = await api.analizFiyat(match);
       if (!mounted) return;
-      final apiKey = await AppStorage.instance.apiKey(provider);
-      if (!mounted) return;
-      final workerUrl = await AppStorage.instance.workerUrl();
-      if (!mounted) return;
-
-      if (provider.needsKey && (apiKey == null || apiKey.trim().isEmpty)) {
-        if (!mounted) return;
+      if (!fiyat.yeterli) {
         setState(() {
           _isLoading = false;
           _missingKey = true;
           _errorMessage =
-              '${provider.label} için geçerli bir API anahtarı bulunamadı.\nAyarlar sayfasından API anahtarınızı girin.';
+              'Bu analiz ${fiyat.fiyat} kredi (${fiyat.aciklama}).\nBakiyeniz ${fiyat.kredi} kredi. Kredi yükleyip tekrar deneyin.';
         });
         return;
       }
-
+      final onay = await showDialog<bool>(
+        context: context,
+        barrierDismissible: false,
+        builder: (c) => AlertDialog(
+          title: const Text('Analiz ücreti'),
+          content: Text(
+            '${match.home.name} - ${match.away.name}\n\n'
+            '${fiyat.aciklama}: ${fiyat.fiyat} kredi\n'
+            'Bakiyeniz: ${fiyat.kredi} kredi\n\n'
+            'Onaylarsanız ${fiyat.fiyat} kredi düşülür. Analiz yapılamazsa kredi otomatik iade edilir.',
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('Onayla (${fiyat.fiyat} kredi)')),
+          ],
+        ),
+      );
       if (!mounted) return;
+      if (onay != true) {
+        Navigator.of(context).pop();
+        return;
+      }
+
+      // 2) Maç verilerini topla
       setState(() {
         _statusMessage = 'Maç verileri ve istatistikler toplanıyor...';
       });
-
       final repository = Repository();
-      final matchDataMap = await repository.matchData(widget.match!);
+      final matchDataMap = await repository.matchData(match);
       if (!mounted) return;
 
+      // 3) Analizi sunucuda yaptır (aynı istek kimliği tekrar denemede çift ücreti önler)
       setState(() {
-        _statusMessage =
-            '${provider.label} yapay zekası ile maç analizi yapılıyor...';
+        _statusMessage = 'Yapay zeka maçı analiz ediyor...';
       });
-
-      final model = await AppStorage.instance.model(provider);
-      if (!mounted) return;
-      final userPrompt = buildUserPrompt(widget.match!, matchDataMap);
-
-      final aiClient = AiClient();
-      final rawResponse = await aiClient.complete(
-        provider: provider,
-        apiKey: apiKey ?? '',
-        model: model,
-        system: systemPrompt,
-        user: userPrompt,
-        workerUrl: workerUrl,
-      );
+      _istekId ??= SunucuApi.istekIdUret();
+      final sonuc = await api.analiz(match, matchDataMap, fiyat.fiyat, _istekId!);
+      _istekId = null;
       if (!mounted) return;
 
-      setState(() {
-        _statusMessage = 'Analiz yanıtı ayrıştırılıyor...';
-      });
-
+      final rawResponse = jsonEncode(sonuc.sonuc);
       final parsedResult = parseResult(rawResponse);
-      final activeProviderLabel = '${provider.label} (${aiClient.lastSource})';
-
       final analysis = Analysis(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: '${widget.match!.home.name} - ${widget.match!.away.name}',
-        provider: activeProviderLabel,
+        title: '${match.home.name} - ${match.away.name}',
+        provider: 'Anında Maç Analizi (${sonuc.kaynak})',
         text: rawResponse,
         result: parsedResult,
         createdAt: DateTime.now(),
@@ -117,28 +123,36 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       await AppStorage.instance.addAnalysis(analysis);
       if (!mounted) return;
 
-      if (mounted) {
-        setState(() {
-          _analysis = analysis;
-          _isLoading = false;
-        });
+      setState(() {
+        _analysis = analysis;
+        _isLoading = false;
+      });
+    } on SunucuHata catch (e) {
+      if (!mounted) return;
+      if (e.oturumYok) {
+        Navigator.of(context).pushAndRemoveUntil(
+          MaterialPageRoute<void>(builder: (_) => const AuthScreen(mesaj: 'Oturumunuzun süresi doldu, lütfen tekrar giriş yapın.')),
+          (_) => false,
+        );
+        return;
       }
+      // Sunucu kesin cevap verdiyse (iade, fiyat değişti vb.) bir sonraki deneme yeni istek olur
+      if (e.durum != 0 && e.durum != 409) _istekId = null;
+      if (e.durum == 409 && e.ek.containsKey('fiyat')) _istekId = null;
+      setState(() {
+        _isLoading = false;
+        _missingKey = e.yetersizKredi;
+        _errorMessage = e.mesaj;
+      });
     } catch (e) {
       if (!mounted) return;
-      
-      String displayError;
-      if (e is FormatException || e is TypeError) {
-        displayError = 'Yapay zekadan geçersiz yanıt geldi. Lütfen tekrar deneyin.';
-      } else {
-        displayError = e.toString().replaceAll('Exception: ', '');
-      }
-
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-          _errorMessage = displayError;
-        });
-      }
+      final displayError = (e is FormatException || e is TypeError)
+          ? 'Analiz yanıtı okunamadı. Lütfen tekrar deneyin.'
+          : 'Maç verileri alınamadı. İnternet bağlantınızı kontrol edip tekrar deneyin.';
+      setState(() {
+        _isLoading = false;
+        _errorMessage = displayError;
+      });
     }
   }
 
@@ -193,18 +207,18 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
             Icon(
-              Icons.key_off_outlined,
+              Icons.account_balance_wallet_outlined,
               size: 64,
               color: Theme.of(context).colorScheme.error,
             ),
             const SizedBox(height: 16),
             Text(
-              'API Anahtarı Eksik',
+              'Krediniz yetersiz',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),
             Text(
-              _errorMessage ?? 'Ayarlar\'dan API anahtarı girin.',
+              _errorMessage ?? 'Kredi yükleyip tekrar deneyin.',
               textAlign: TextAlign.center,
               style: Theme.of(context).textTheme.bodyMedium,
             ),
@@ -214,7 +228,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 Navigator.of(context)
                     .push(
                   MaterialPageRoute(
-                    builder: (context) => const SettingsScreen(),
+                    builder: (context) => const CreditsScreen(),
                   ),
                 )
                     .then((_) {
@@ -224,8 +238,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                   }
                 });
               },
-              icon: const Icon(Icons.settings),
-              label: const Text('Ayarlar\'a Git'),
+              icon: const Icon(Icons.add_card),
+              label: const Text('Kredi Yükle'),
             ),
           ],
         ),

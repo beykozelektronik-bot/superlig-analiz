@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../api/sunucu.dart';
 import '../data/repository.dart';
 import '../data/leagues.dart';
 import '../models.dart';
@@ -6,6 +7,8 @@ import '../storage.dart';
 import '../widgets/footer.dart';
 import '../theme.dart';
 import 'analysis.dart';
+import 'auth.dart';
+import 'credits.dart';
 import 'history.dart';
 import 'settings.dart';
 
@@ -43,6 +46,24 @@ class _HomeScreenState extends State<HomeScreen> {
       });
     });
     _initData();
+    _krediYukle();
+  }
+
+  int? _kredi;
+
+  /// Bakiye üst çubukta gösterilir. Ekran testlerinde (oturum yokken) sunucuya gidilmez.
+  Future<void> _krediYukle() async {
+    try {
+      if (!await SunucuApi.instance.oturumVar()) return;
+      final k = await SunucuApi.instance.ben();
+      if (mounted) setState(() => _kredi = k.kredi);
+    } on SunucuHata catch (e) {
+      if (!mounted || !e.oturumYok) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute<void>(builder: (_) => const AuthScreen(mesaj: 'Oturumunuzun süresi doldu, lütfen tekrar giriş yapın.')),
+        (_) => false,
+      );
+    } catch (_) {}
   }
 
   @override
@@ -496,6 +517,19 @@ class _HomeScreenState extends State<HomeScreen> {
       appBar: AppBar(
         title: const Text('Anında Maç Analizi', style: TextStyle(fontWeight: FontWeight.w800)),
         actions: [
+          TextButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const CreditsScreen()),
+              );
+              _krediYukle();
+            },
+            icon: const Icon(Icons.account_balance_wallet_outlined, color: kAccent),
+            label: Text(
+              _kredi == null ? 'Kredi' : '$_kredi',
+              style: const TextStyle(color: kAccent, fontWeight: FontWeight.w800),
+            ),
+          ),
           IconButton(
             tooltip: 'Yenile',
             icon: const Icon(Icons.refresh),
@@ -511,13 +545,14 @@ class _HomeScreenState extends State<HomeScreen> {
             },
           ),
           IconButton(
-            tooltip: 'Ayarlar',
-            icon: const Icon(Icons.settings),
+            tooltip: 'Hesabım',
+            icon: const Icon(Icons.person_outline),
             onPressed: () async {
               await Navigator.of(context).push(
                 MaterialPageRoute(builder: (_) => const SettingsScreen()),
               );
               _refreshFavorites();
+              _krediYukle();
             },
           ),
         ],
@@ -700,13 +735,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: FilledButton.icon(
                     onPressed: _selectedMatch == null
                         ? null
-                        : () {
-                            Navigator.of(context).push(
+                        : () async {
+                            await Navigator.of(context).push(
                               MaterialPageRoute(
                                 builder: (_) =>
                                     AnalysisScreen(match: _selectedMatch!),
                               ),
                             );
+                            _krediYukle();
                           },
                     icon: const Icon(Icons.auto_awesome),
                     label: const Text(

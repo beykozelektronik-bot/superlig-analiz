@@ -183,6 +183,7 @@ class EspnSource {
             leagueSlug: leagueSlug,
             leagueName: leagueName,
             leagueLogo: leagueLogo,
+            stage: _parseStage(comp),
           ));
         }
       } catch (_) {
@@ -280,6 +281,7 @@ class EspnSource {
             leagueSlug: league.slug,
             leagueName: league.name,
             leagueLogo: league.logo,
+            stage: _parseStage(comp),
           ));
         }
       } catch (_) {
@@ -680,5 +682,17 @@ class EspnSource {
       'sakatCezali':
           'Kaynakta sakatlık verisi yok; yalnızca son maçtaki kırmızı kartlar cezalı ipucudur',
     };
+  }
+
+  /// ESPN "notes" alanındaki aşama bilgisi (ör. "Final", "Semifinal").
+  static String _parseStage(Map<String, dynamic> comp) {
+    final notes = comp['notes'];
+    if (notes is! List) return '';
+    final parts = <String>[];
+    for (final n in notes) {
+      if (n is Map && n['headline'] is String) parts.add(n['headline'] as String);
+    }
+    final s = parts.join(' - ');
+    return s.length > 80 ? s.substring(0, 80) : s;
   }
 }

@@ -2,7 +2,7 @@ name: Derle
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'claude/**']
   workflow_dispatch:
 
 permissions:
@@ -91,6 +91,7 @@ jobs:
 
   yayinla:
     needs: [android, windows, goruntu]
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     permissions:
       contents: write

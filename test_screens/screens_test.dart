@@ -1,14 +1,19 @@
 // Ekran görüntüsü üretici: flutter test --update-goldens test_screens
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:superlig_analiz/api/sunucu.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:superlig_analiz/data/repository.dart';
 import 'package:superlig_analiz/models.dart';
 import 'package:superlig_analiz/screens/analysis.dart';
-import 'package:superlig_analiz/screens/guide.dart';
+import 'package:superlig_analiz/screens/auth.dart';
+import 'package:superlig_analiz/screens/credits.dart';
 import 'package:superlig_analiz/screens/home.dart';
 import 'package:superlig_analiz/screens/settings.dart';
 import 'package:superlig_analiz/screens/splash.dart';
@@ -61,6 +66,31 @@ void main() {
           (call) async => null,
         );
     SharedPreferences.setMockInitialValues({});
+    // Örnek sunucu cevapları (ekran görüntüleri için; gerçek sunucuya gidilmez)
+    SunucuApi.instance.istemci = MockClient((r) async {
+      final cevaplar = <String, Object>{
+        '/api/ben': {'kullanici': {'eposta': 'ornek@ornek.com', 'kredi': 95, 'dogrulandi': true}},
+        '/api/paketler': {
+          'paketler': [
+            {'id': 'p100', 'tutar': 100, 'kredi': 110},
+            {'id': 'p250', 'tutar': 250, 'kredi': 300},
+          ],
+          'fiyatNormal': 10, 'fiyatOzel': 15,
+          'iban': 'TR000000000000000000000000', 'ibanAd': 'Örnek Ad', 'banka': 'Örnek Banka',
+        },
+        '/api/odemelerim': {
+          'odemeler': [
+            {'id': 2, 'kod': 'AMA-ORNEK2', 'tutar': 250, 'kredi': 300, 'durum': 'bekliyor', 'olusturma': 0},
+            {'id': 1, 'kod': 'AMA-ORNEK1', 'tutar': 100, 'kredi': 110, 'durum': 'onaylandi', 'olusturma': 0},
+          ],
+          'iban': 'TR000000000000000000000000',
+        },
+      };
+      final c = cevaplar[r.url.path];
+      return c == null
+          ? http.Response('{"hata":"yok"}', 404)
+          : http.Response.bytes(utf8.encode(jsonEncode(c)), 200, headers: {'content-type': 'application/json'});
+    });
   });
 
   Future<void> cek(WidgetTester t, String ad, Widget ekran) async {
@@ -83,8 +113,9 @@ void main() {
 
   testWidgets('acilis', (t) => cek(t, 'ekran-1-acilis', const SplashScreen()));
   testWidgets('ana', (t) => cek(t, 'ekran-2-ana', HomeScreen(repository: _OrnekRepo(), catalog: _ligler)));
-  testWidgets('ayarlar', (t) => cek(t, 'ekran-3-ayarlar', const SettingsScreen()));
-  testWidgets('rehber', (t) => cek(t, 'ekran-4-rehber', const GuideScreen()));
+  testWidgets('hesap', (t) => cek(t, 'ekran-3-hesap', const SettingsScreen()));
+  testWidgets('giris', (t) => cek(t, 'ekran-4-giris', const AuthScreen()));
+  testWidgets('kredi', (t) => cek(t, 'ekran-6-kredi', const CreditsScreen()));
   testWidgets('analiz', (t) {
     final a = Analysis(
       id: '1',

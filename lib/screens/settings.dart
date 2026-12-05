@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
-import '../ai/ai_client.dart';
-import '../storage.dart';
+import '../api/sunucu.dart';
+import '../theme.dart';
 import '../widgets/footer.dart';
-import 'guide.dart';
+import 'auth.dart';
+import 'credits.dart';
 
+/// Hesap ve ayarlar: e-posta, kredi, kredi yükleme ve çıkış.
+/// Yapay zeka anahtarları artık sunucuda tutulur; uygulamada anahtar girilmez.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key});
 
@@ -12,252 +15,116 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  final AppStorage _storage = AppStorage.instance;
-
-  AiProvider _selectedProvider = AiProvider.free;
-
-  final TextEditingController _apiKeyController = TextEditingController();
-  final TextEditingController _modelController = TextEditingController();
-  final TextEditingController _workerUrlController = TextEditingController();
-
-  bool _obscureApiKey = true;
-  bool _isLoading = true;
-  bool _isSaving = false;
+  Kullanici? _kullanici;
+  String? _hata;
+  bool _yukleniyor = true;
 
   @override
   void initState() {
     super.initState();
-    _loadSettings();
+    _yukle();
   }
 
-  @override
-  void dispose() {
-    _apiKeyController.dispose();
-    _modelController.dispose();
-    _workerUrlController.dispose();
-    super.dispose();
-  }
-
-  Future<void> _loadSettings() async {
-    setState(() => _isLoading = true);
-    final provider = await _storage.provider();
-    final key = await _storage.apiKey(provider) ?? '';
-    final model = await _storage.model(provider);
-    final workerUrl = await _storage.workerUrl();
-
-    if (mounted) {
-      setState(() {
-        _selectedProvider = provider;
-        _apiKeyController.text = key;
-        _modelController.text = model;
-        _workerUrlController.text = workerUrl;
-        _isLoading = false;
-      });
-    }
-  }
-
-  Future<void> _onProviderChanged(AiProvider? newProvider) async {
-    if (newProvider == null || newProvider == _selectedProvider) return;
-
+  Future<void> _yukle() async {
     setState(() {
-      _selectedProvider = newProvider;
+      _yukleniyor = true;
+      _hata = null;
     });
-
-    final key = await _storage.apiKey(newProvider) ?? '';
-    final model = await _storage.model(newProvider);
-
-    if (mounted) {
-      setState(() {
-        _apiKeyController.text = key;
-        _modelController.text = model;
-      });
+    try {
+      final k = await SunucuApi.instance.ben();
+      if (mounted) setState(() => _kullanici = k);
+    } on SunucuHata catch (e) {
+      if (!mounted) return;
+      if (e.oturumYok) return _girise();
+      setState(() => _hata = e.mesaj);
+    } finally {
+      if (mounted) setState(() => _yukleniyor = false);
     }
   }
 
-  Future<void> _saveSettings() async {
-    setState(() => _isSaving = true);
+  void _girise([String? mesaj]) {
+    Navigator.of(context).pushAndRemoveUntil(
+      MaterialPageRoute<void>(builder: (_) => AuthScreen(mesaj: mesaj)),
+      (_) => false,
+    );
+  }
 
-    await _storage.setProvider(_selectedProvider);
-    await _storage.setWorkerUrl(_workerUrlController.text);
-    await _storage.setApiKey(_selectedProvider, _apiKeyController.text);
-    await _storage.setModel(_selectedProvider, _modelController.text);
-
-    if (mounted) {
-      setState(() => _isSaving = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Ayarlar başarıyla kaydedildi'),
-          duration: Duration(seconds: 2),
-        ),
-      );
-    }
+  Future<void> _cikis() async {
+    final onay = await showDialog<bool>(
+      context: context,
+      builder: (c) => AlertDialog(
+        title: const Text('Çıkış yap'),
+        content: const Text('Bu cihazdaki oturumunuz kapatılacak. Krediniz hesabınızda kalır.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
+          FilledButton(onPressed: () => Navigator.pop(c, true), child: const Text('Çıkış yap')),
+        ],
+      ),
+    );
+    if (onay != true) return;
+    await SunucuApi.instance.cikis();
+    if (mounted) _girise('Çıkış yapıldı.');
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Ayarlar'),
-        centerTitle: true,
-      ),
-      body: _isLoading
-          ? const Center(child: CircularProgressIndicator())
-          : Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 720),
-                child: ListView(
-                  padding: const EdgeInsets.all(16.0),
-                  children: [
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              'Yapay Zeka Sağlayıcısı',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 12),
-                            RadioListTile<AiProvider>(
-                              title: const Text('Ücretsiz (anahtar gerekmez)'),
-                              subtitle: const Text('Cloudflare Worker veya Pollinations AI'),
-                              value: AiProvider.free,
-                              groupValue: _selectedProvider,
-                              onChanged: _onProviderChanged,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            RadioListTile<AiProvider>(
-                              title: const Text('Ücretli: Claude'),
-                              subtitle: const Text('Anthropic API hesabı gerekir'),
-                              value: AiProvider.claude,
-                              groupValue: _selectedProvider,
-                              onChanged: _onProviderChanged,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                            RadioListTile<AiProvider>(
-                              title: const Text('Ücretli: OpenAI'),
-                              subtitle: const Text('OpenAI API kredisi gerekir'),
-                              value: AiProvider.openai,
-                              groupValue: _selectedProvider,
-                              onChanged: _onProviderChanged,
-                              contentPadding: EdgeInsets.zero,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Card(
-                      child: Padding(
-                        padding: const EdgeInsets.all(16.0),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              '${_selectedProvider.label} Yapılandırması',
-                              style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            if (_selectedProvider.isFree) ...[
-                              TextField(
-                                controller: _workerUrlController,
-                                decoration: const InputDecoration(
-                                  labelText: 'Sunucu adresi (Worker, isteğe bağlı)',
-                                  hintText: 'https://...',
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              Text(
-                                'Boş bırakılırsa anahtarsız Pollinations servisi kullanılır.',
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurface.withOpacity(0.7),
-                                ),
-                              ),
-                            ] else ...[
-                              TextField(
-                                controller: _apiKeyController,
-                                obscureText: _obscureApiKey,
-                                decoration: InputDecoration(
-                                  labelText: 'API Anahtarı',
-                                  hintText: '${_selectedProvider.label} API anahtarınızı girin',
-                                  suffixIcon: IconButton(
-                                    icon: Icon(
-                                      _obscureApiKey
-                                          ? Icons.visibility
-                                          : Icons.visibility_off,
-                                    ),
-                                    onPressed: () {
-                                      setState(() {
-                                        _obscureApiKey = !_obscureApiKey;
-                                      });
-                                    },
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              TextField(
-                                controller: _modelController,
-                                decoration: InputDecoration(
-                                  labelText: 'Model Adı',
-                                  helperText:
-                                      'Varsayılan: ${_selectedProvider.defaultModel}',
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
+      appBar: AppBar(title: const Text('Hesabım')),
+      body: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              Card(
+                child: _yukleniyor
+                    ? const Padding(padding: EdgeInsets.all(24), child: Center(child: CircularProgressIndicator(color: kAccent)))
+                    : _hata != null
+                        ? ListTile(
+                            leading: const Icon(Icons.cloud_off, color: kDanger),
+                            title: Text(_hata!),
+                            trailing: IconButton(icon: const Icon(Icons.refresh), tooltip: 'Tekrar dene', onPressed: _yukle),
+                          )
+                        : Column(children: [
                             ListTile(
-                              contentPadding: EdgeInsets.zero,
-                              leading: Icon(
-                                Icons.help_outline,
-                                color: theme.colorScheme.primary,
-                              ),
-                              title: const Text('API anahtarı nasıl alınır?'),
-                              subtitle: const Text('Adım adım rehber için dokunun'),
-                              trailing: const Icon(Icons.chevron_right),
-                              onTap: () {
-                                Navigator.push(
-                                  context,
-                                  MaterialPageRoute(
-                                    builder: (_) => const GuideScreen(),
-                                  ),
-                                );
-                              },
+                              leading: const Icon(Icons.person_outline, color: kAccent),
+                              title: const Text('E-posta'),
+                              subtitle: Text(_kullanici?.eposta ?? ''),
                             ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton.icon(
-                                onPressed: _isSaving ? null : _saveSettings,
-                                icon: _isSaving
-                                    ? const SizedBox(
-                                        width: 18,
-                                        height: 18,
-                                        child: CircularProgressIndicator(
-                                          strokeWidth: 2,
-                                          color: Colors.white,
-                                        ),
-                                      )
-                                    : const Icon(Icons.save),
-                                label: Text(_isSaving ? 'Kaydediliyor...' : 'Kaydet'),
-                              ),
+                            ListTile(
+                              leading: const Icon(Icons.account_balance_wallet_outlined, color: kAccent),
+                              title: const Text('Kredi'),
+                              subtitle: Text('${_kullanici?.kredi ?? 0} kredi'),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(height: 24),
-                    const AppFooter(),
-                  ],
-                ),
+                          ]),
               ),
-            ),
+              const SizedBox(height: 12),
+              FilledButton.icon(
+                onPressed: () async {
+                  await Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CreditsScreen()));
+                  _yukle();
+                },
+                icon: const Icon(Icons.add_card),
+                label: const Text('Kredi yükle'),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _cikis,
+                icon: const Icon(Icons.logout),
+                label: const Text('Çıkış yap'),
+              ),
+              const SizedBox(height: 20),
+              const Text(
+                'Analizler sunucumuzda birden fazla yapay zeka ile yapılır; uygulamaya anahtar girmeniz gerekmez. '
+                'Tahminler bilgi amaçlıdır, bahis tavsiyesi değildir.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: kTextSecondary, fontSize: 12),
+              ),
+            ],
+          ),
+        ),
+      ),
+      bottomNavigationBar: const AppFooter(),
     );
   }
 }
