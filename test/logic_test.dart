@@ -105,18 +105,19 @@ void main() {
               }
             ]
           };
-          return http.Response(
-            jsonEncode(jsonResponse),
+          return http.Response.bytes(
+            utf8.encode(jsonEncode(jsonResponse)),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
         }
-        return http.Response('Not Found', 404);
+        return http.Response.bytes(utf8.encode('Not Found'), 404);
       });
 
+      final league = League(slug: 'tur.1', name: 'Süper Lig');
       final espn = EspnSource(mockClient);
       final now = DateTime.parse('2026-05-01T00:00:00Z');
-      final matches = await espn.upcoming(now: now);
+      final matches = await espn.upcoming(league, now: now);
 
       expect(matches.length, 1);
       expect(matches.first.id, '1001');
@@ -128,7 +129,7 @@ void main() {
   group('Repository Fallback Tests', () {
     test('Falls back to SportsDB when ESPN fails or returns empty', () async {
       final espnClient = MockClient((request) async {
-        return http.Response('Error', 500);
+        return http.Response.bytes(utf8.encode('Error'), 500);
       });
 
       final sportsDbClient = MockClient((request) async {
@@ -147,20 +148,21 @@ void main() {
               }
             ]
           };
-          return http.Response(
-            jsonEncode(jsonResponse),
+          return http.Response.bytes(
+            utf8.encode(jsonEncode(jsonResponse)),
             200,
             headers: {'content-type': 'application/json; charset=utf-8'},
           );
         }
-        return http.Response('Not Found', 404);
+        return http.Response.bytes(utf8.encode('Not Found'), 404);
       });
 
       final espn = EspnSource(espnClient);
       final sportsDb = SportsDbSource(sportsDbClient);
       final repo = Repository(espn: espn, backup: sportsDb);
 
-      final matches = await repo.upcoming();
+      final league = League(slug: 'tur.1', name: 'Süper Lig', id: '4339', source: 'sportsdb');
+      final matches = await repo.upcoming(league);
       expect(matches.length, 1);
       expect(matches.first.id, '2001');
       expect(matches.first.source, 'sportsdb');
@@ -169,22 +171,14 @@ void main() {
   });
 
   group('AiClient Response & Error Handling Tests', () {
-    test('Gemini response completion works', () async {
+    test('Free Worker success response works', () async {
       final mockClient = MockClient((request) async {
-        expect(request.headers['x-goog-api-key'], 'test-gemini-key');
         final responseJson = {
-          'candidates': [
-            {
-              'content': {
-                'parts': [
-                  {'text': '{"macSonucu":{"ev":50,"beraberlik":30,"deplasman":20}}'}
-                ]
-              }
-            }
-          ]
+          'text': '{"macSonucu":{"ev":50,"beraberlik":30,"deplasman":20}}',
+          'kaynak': 'gemini'
         };
-        return http.Response(
-          jsonEncode(responseJson),
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(responseJson)),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
@@ -192,19 +186,59 @@ void main() {
 
       final aiClient = AiClient(mockClient);
       final result = await aiClient.complete(
-        provider: AiProvider.gemini,
-        apiKey: 'test-gemini-key',
-        model: 'gemini-flash-latest',
+        provider: AiProvider.free,
+        apiKey: 'X',
+        model: '',
         system: 'System prompt',
         user: 'User prompt',
+        workerUrl: 'https://example.com/worker',
       );
 
       expect(result, contains('macSonucu'));
+      expect(aiClient.lastSource, 'Sunucu (gemini)');
+    });
+
+    test('Free Worker 500 polls Pollinations successfully', () async {
+      final mockClient = MockClient((request) async {
+        if (request.url.toString().contains('worker')) {
+          return http.Response.bytes(utf8.encode('Internal Error'), 500);
+        }
+        if (request.url.toString().contains('pollinations')) {
+          final responseJson = {
+            'choices': [
+              {
+                'message': {
+                  'content': '{"macSonucu":{"ev":45,"beraberlik":35,"deplasman":20}}'
+                }
+              }
+            ]
+          };
+          return http.Response.bytes(
+            utf8.encode(jsonEncode(responseJson)),
+            200,
+            headers: {'content-type': 'application/json; charset=utf-8'},
+          );
+        }
+        return http.Response.bytes(utf8.encode('Not Found'), 404);
+      });
+
+      final aiClient = AiClient(mockClient);
+      final result = await aiClient.complete(
+        provider: AiProvider.free,
+        apiKey: 'X',
+        model: '',
+        system: 'System prompt',
+        user: 'User prompt',
+        workerUrl: 'https://example.com/worker',
+      );
+
+      expect(result, contains('macSonucu'));
+      expect(aiClient.lastSource, 'Pollinations');
     });
 
     test('Claude response completion works', () async {
       final mockClient = MockClient((request) async {
-        expect(request.headers['x-api-key'], 'test-claude-key');
+        expect(request.headers['x-api-key'], 'X');
         final responseJson = {
           'content': [
             {
@@ -213,8 +247,8 @@ void main() {
             }
           ]
         };
-        return http.Response(
-          jsonEncode(responseJson),
+        return http.Response.bytes(
+          utf8.encode(jsonEncode(responseJson)),
           200,
           headers: {'content-type': 'application/json; charset=utf-8'},
         );
@@ -223,7 +257,7 @@ void main() {
       final aiClient = AiClient(mockClient);
       final result = await aiClient.complete(
         provider: AiProvider.claude,
-        apiKey: 'test-claude-key',
+        apiKey: 'X',
         model: 'claude-sonnet-5-5',
         system: 'System prompt',
         user: 'User prompt',
@@ -234,7 +268,7 @@ void main() {
 
     test('AiClient throws AiException with "API anahtarı geçersiz" on 401 error', () async {
       final mockClient = MockClient((request) async {
-        return http.Response('Unauthorized', 401);
+        return http.Response.bytes(utf8.encode('Unauthorized'), 401);
       });
 
       final aiClient = AiClient(mockClient);
@@ -242,7 +276,7 @@ void main() {
       expect(
         () async => await aiClient.complete(
           provider: AiProvider.openai,
-          apiKey: 'invalid-key',
+          apiKey: 'X',
           model: 'gpt-5-mini',
           system: 'sys',
           user: 'usr',

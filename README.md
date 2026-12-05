@@ -1,18 +1,12 @@
-# Süper Lig Maç Analizi
+# Maç Analizi
 
-Flutter ile Android ve Windows uygulaması. Derlemeler GitHub Actions ile alınır; dosyalar **Releases → Son sürüm** sayfasındadır.
+Flutter ile Android ve Windows uygulaması. İndirme: **Releases → son** sayfası.
 
-- Android: `superlig-analiz.apk` indirip kurun (bilinmeyen kaynaklara izin gerekir).
-- Windows: `superlig-analiz-windows.zip` dosyasını klasöre çıkarıp `superlig_analiz.exe` çalıştırın.
+- Android: `mac-analizi.apk`
+- Windows: `mac-analizi-windows.zip` (klasöre çıkarıp `MacAnalizi.exe`)
 
-İlk kullanım: Ayarlar'dan yapay zeka seçin ve kendi API anahtarınızı girin.
-
-## Veri
-ESPN (anahtarsız, birincil), TheSportsDB (yedek). Taç ve sakatlık verisi kaynaklarda yoktur; taç yapay zeka tahminidir.
-
-## Not
-Her derleme farklı bir deneme imzasıyla imzalanır; Android'de güncellemeden önce eski sürümü kaldırmak gerekebilir (geçmiş silinir).
+Ücretsiz mod anahtar istemez (isteğe bağlı Cloudflare Worker, yoksa Pollinations). Worker kurulumu: `worker/KURULUM.md`.
 
 Tahminler bilgi amaçlıdır, bahis tavsiyesi değildir.
 
-Anında Yazılım tarafından yapılmıştır — https://anindaustam.com.tr
+Anında Ustam tarafından yapıldı — https://anindaustam.com.tr

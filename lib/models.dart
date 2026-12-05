@@ -24,12 +24,199 @@ class Team {
   }
 }
 
+class League {
+  final String slug;
+  final String name;
+  final String id;
+  final String? logo;
+  final String source; // 'espn' | 'sportsdb'
+
+  const League({
+    required this.slug,
+    required this.name,
+    this.id = '',
+    this.logo,
+    this.source = 'espn',
+  });
+
+  factory League.fromJson(Map<String, dynamic> json) {
+    return League(
+      slug: json['slug'] as String? ?? '',
+      name: json['name'] as String? ?? '',
+      id: json['id']?.toString() ?? '',
+      logo: json['logo'] as String?,
+      source: json['source'] as String? ?? 'espn',
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'slug': slug,
+        'name': name,
+        'id': id,
+        'logo': logo,
+        'source': source,
+      };
+
+  static const Set<String> _internationalPrefixes = {
+    'uefa',
+    'fifa',
+    'conmebol',
+    'caf',
+    'afc',
+    'concacaf',
+    'aff',
+    'club',
+    'global',
+    'friendly',
+    'nonfifa',
+    'campeones',
+    'all',
+  };
+
+  static const Map<String, String> _countryMap = {
+    'tur': 'Türkiye',
+    'eng': 'İngiltere',
+    'esp': 'İspanya',
+    'ita': 'İtalya',
+    'ger': 'Almanya',
+    'fra': 'Fransa',
+    'ned': 'Hollanda',
+    'por': 'Portekiz',
+    'bel': 'Belçika',
+    'sco': 'İskoçya',
+    'gre': 'Yunanistan',
+    'aut': 'Avusturya',
+    'sui': 'İsviçre',
+    'den': 'Danimarka',
+    'swe': 'İsveç',
+    'nor': 'Norveç',
+    'rus': 'Rusya',
+    'ukr': 'Ukrayna',
+    'pol': 'Polonya',
+    'cze': 'Çekya',
+    'cro': 'Hırvatistan',
+    'srb': 'Sırbistan',
+    'rou': 'Romanya',
+    'bul': 'Bulgaristan',
+    'hun': 'Macaristan',
+    'arg': 'Arjantin',
+    'bra': 'Brezilya',
+    'usa': 'ABD',
+    'mex': 'Meksika',
+    'jpn': 'Japonya',
+    'kor': 'Güney Kore',
+    'ksa': 'Suudi Arabistan',
+    'sau': 'Suudi Arabistan',
+    'rsa': 'Güney Afrika',
+    'aus': 'Avustralya',
+    'egy': 'Mısır',
+    'mar': 'Fas',
+    'col': 'Kolombiya',
+    'chi': 'Şili',
+    'uru': 'Uruguay',
+    'par': 'Paraguay',
+    'per': 'Peru',
+    'ecu': 'Ekvador',
+    'wal': 'Galler',
+    'nir': 'Kuzey İrlanda',
+    'irl': 'İrlanda',
+    'fin': 'Finlandiya',
+    'isl': 'İzlanda',
+    'cyp': 'Kıbrıs',
+    'isr': 'İsrail',
+    'chn': 'Çin',
+    'ind': 'Hindistan',
+    'qat': 'Katar',
+    'uae': 'Birleşik Arap Emirlikleri',
+  };
+
+  static const Map<String, String> _flagMap = {
+    'tur': 'tr',
+    'eng': 'gb-eng',
+    'sco': 'gb-sct',
+    'wal': 'gb-wls',
+    'nir': 'gb-nir',
+    'irl': 'ie',
+    'esp': 'es',
+    'ita': 'it',
+    'ger': 'de',
+    'fra': 'fr',
+    'ned': 'nl',
+    'por': 'pt',
+    'bel': 'be',
+    'gre': 'gr',
+    'aut': 'at',
+    'sui': 'ch',
+    'den': 'dk',
+    'swe': 'se',
+    'nor': 'no',
+    'rus': 'ru',
+    'ukr': 'ua',
+    'pol': 'pl',
+    'cze': 'cz',
+    'cro': 'hr',
+    'srb': 'rs',
+    'rou': 'ro',
+    'bul': 'bg',
+    'hun': 'hu',
+    'arg': 'ar',
+    'bra': 'br',
+    'usa': 'us',
+    'mex': 'mx',
+    'jpn': 'jp',
+    'kor': 'kr',
+    'ksa': 'sa',
+    'sau': 'sa',
+    'rsa': 'za',
+    'aus': 'au',
+    'egy': 'eg',
+    'mar': 'ma',
+    'col': 'co',
+    'chi': 'cl',
+    'uru': 'uy',
+    'par': 'py',
+    'per': 'pe',
+    'ecu': 'ec',
+    'fin': 'fi',
+    'isl': 'is',
+    'cyp': 'cy',
+    'isr': 'il',
+    'chn': 'cn',
+    'ind': 'in',
+    'qat': 'qa',
+    'uae': 'ae',
+  };
+
+  String get country {
+    final prefix = slug.contains('.') ? slug.split('.').first.toLowerCase() : slug.toLowerCase();
+    if (_internationalPrefixes.contains(prefix)) {
+      return 'Uluslararası';
+    }
+    return _countryMap[prefix] ?? (prefix.isNotEmpty ? prefix[0].toUpperCase() + prefix.substring(1) : 'Diğer');
+  }
+
+  String? get flagUrl {
+    final prefix = slug.contains('.') ? slug.split('.').first.toLowerCase() : slug.toLowerCase();
+    if (_internationalPrefixes.contains(prefix)) {
+      return null;
+    }
+    final iso2 = _flagMap[prefix];
+    if (iso2 == null) {
+      return null;
+    }
+    return 'https://flagcdn.com/w40/$iso2.png';
+  }
+}
+
 class Match {
   final String id;
   final String source;
   final DateTime date;
   final Team home;
   final Team away;
+  final String leagueSlug;
+  final String leagueName;
+  final String? leagueLogo;
 
   const Match({
     required this.id,
@@ -37,6 +224,9 @@ class Match {
     required this.date,
     required this.home,
     required this.away,
+    this.leagueSlug = '',
+    this.leagueName = '',
+    this.leagueLogo,
   });
 
   Map<String, dynamic> toJson() => {
@@ -45,6 +235,9 @@ class Match {
         'date': date.toIso8601String(),
         'home': home.toJson(),
         'away': away.toJson(),
+        'leagueSlug': leagueSlug,
+        'leagueName': leagueName,
+        'leagueLogo': leagueLogo,
       };
 
   factory Match.fromJson(Map<String, dynamic> json) {
@@ -56,6 +249,9 @@ class Match {
           : DateTime.now(),
       home: Team.fromJson((json['home'] as Map<String, dynamic>?) ?? {}),
       away: Team.fromJson((json['away'] as Map<String, dynamic>?) ?? {}),
+      leagueSlug: json['leagueSlug'] as String? ?? '',
+      leagueName: json['leagueName'] as String? ?? '',
+      leagueLogo: json['leagueLogo'] as String?,
     );
   }
 }

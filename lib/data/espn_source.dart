@@ -5,10 +5,13 @@ import '../models.dart';
 
 class EspnSource {
   final http.Client _client;
-  static const String _baseUrl =
-      'https://site.api.espn.com/apis/site/v2/sports/soccer/tur.1';
 
   EspnSource([http.Client? client]) : _client = client ?? http.Client();
+
+  String _baseUrlFor(String slug) {
+    final cleanSlug = (slug.isEmpty || slug == 'all') ? 'all' : slug;
+    return 'https://site.api.espn.com/apis/site/v2/sports/soccer/${Uri.encodeComponent(cleanSlug)}';
+  }
 
   Future<Map<String, dynamic>> _getJson(String url) async {
     final uri = Uri.parse(url);
@@ -64,7 +67,134 @@ class EspnSource {
     return 0;
   }
 
-  Future<List<Match>> upcoming({DateTime? now}) async {
+  Future<List<Match>> today(List<League> catalog, {DateTime? now}) async {
+    final targetNow = now ?? DateTime.now();
+    final targetLocalDate =
+        DateTime(targetNow.year, targetNow.month, targetNow.day);
+
+    final datesToFetch = [
+      targetNow.subtract(const Duration(days: 1)),
+      targetNow,
+      targetNow.add(const Duration(days: 1)),
+    ];
+
+    final List<Match> matches = [];
+    final Set<String> seenIds = {};
+
+    final Map<String, League> catalogById = {};
+    for (final l in catalog) {
+      if (l.id.isNotEmpty) {
+        catalogById[l.id] = l;
+      }
+    }
+
+    final leagueIdRegex = RegExp(r'~l:(\d+)~');
+
+    for (final dt in datesToFetch) {
+      final dateStr =
+          '${dt.year}${dt.month.toString().padLeft(2, '0')}${dt.day.toString().padLeft(2, '0')}';
+      try {
+        final url =
+            'https://site.api.espn.com/apis/site/v2/sports/soccer/all/scoreboard?dates=${Uri.encodeComponent(dateStr)}&limit=1000';
+        final data = await _getJson(url);
+        final events = data['events'] as List<dynamic>? ?? [];
+
+        for (final ev in events) {
+          if (ev is! Map<String, dynamic>) continue;
+          final id = ev['id']?.toString() ?? '';
+          if (id.isEmpty || seenIds.contains(id)) continue;
+
+          final status = ev['status'] as Map<String, dynamic>?;
+          final type = status?['type'] as Map<String, dynamic>?;
+          final completed = type?['completed'] == true;
+
+          if (completed) continue;
+
+          final rawDateStr = ev['date'] as String?;
+          if (rawDateStr == null) continue;
+          final matchUtcDate = DateTime.tryParse(rawDateStr)?.toUtc();
+          if (matchUtcDate == null) continue;
+
+          final matchLocalDate = matchUtcDate.toLocal();
+          if (matchLocalDate.year != targetLocalDate.year ||
+              matchLocalDate.month != targetLocalDate.month ||
+              matchLocalDate.day != targetLocalDate.day) {
+            continue;
+          }
+
+          final competitions = ev['competitions'] as List<dynamic>? ?? [];
+          if (competitions.isEmpty) continue;
+          final comp = competitions[0] as Map<String, dynamic>? ?? {};
+          final competitors = comp['competitors'] as List<dynamic>? ?? [];
+
+          Map<String, dynamic>? homeComp;
+          Map<String, dynamic>? awayComp;
+          for (final c in competitors) {
+            if (c is Map<String, dynamic>) {
+              if (c['homeAway'] == 'home') homeComp = c;
+              if (c['homeAway'] == 'away') awayComp = c;
+            }
+          }
+
+          if (homeComp == null || awayComp == null) continue;
+
+          final homeTeamMap = homeComp['team'] as Map<String, dynamic>? ?? {};
+          final awayTeamMap = awayComp['team'] as Map<String, dynamic>? ?? {};
+
+          final homeTeam = Team(
+            id: homeTeamMap['id']?.toString() ?? '',
+            name: homeTeamMap['displayName']?.toString() ??
+                homeTeamMap['name']?.toString() ??
+                '',
+            logo: _parseLogo(homeTeamMap),
+          );
+
+          final awayTeam = Team(
+            id: awayTeamMap['id']?.toString() ?? '',
+            name: awayTeamMap['displayName']?.toString() ??
+                awayTeamMap['name']?.toString() ??
+                '',
+            logo: _parseLogo(awayTeamMap),
+          );
+
+          String leagueSlug = 'all';
+          String leagueName = 'Diğer';
+          String? leagueLogo;
+
+          final uid = ev['uid']?.toString() ?? '';
+          final match = leagueIdRegex.firstMatch(uid);
+          if (match != null) {
+            final ligId = match.group(1);
+            if (ligId != null && catalogById.containsKey(ligId)) {
+              final foundLeague = catalogById[ligId]!;
+              leagueSlug = foundLeague.slug;
+              leagueName = foundLeague.name;
+              leagueLogo = foundLeague.logo;
+            }
+          }
+
+          seenIds.add(id);
+          matches.add(Match(
+            id: id,
+            source: 'espn',
+            date: matchLocalDate,
+            home: homeTeam,
+            away: awayTeam,
+            leagueSlug: leagueSlug,
+            leagueName: leagueName,
+            leagueLogo: leagueLogo,
+          ));
+        }
+      } catch (_) {
+        // Alt istek hata verirse o gün atlanır
+      }
+    }
+
+    matches.sort((a, b) => a.date.compareTo(b.date));
+    return matches;
+  }
+
+  Future<List<Match>> upcoming(League league, {DateTime? now}) async {
     final targetNow = now ?? DateTime.now();
     final currMonthStr =
         '${targetNow.year}${targetNow.month.toString().padLeft(2, '0')}';
@@ -75,9 +205,12 @@ class EspnSource {
     final List<Match> matches = [];
     final Set<String> seenIds = {};
 
+    final baseUrl = _baseUrlFor(league.slug);
+
     for (final monthStr in [currMonthStr, nextMonthStr]) {
       try {
-        final url = '$_baseUrl/scoreboard?dates=$monthStr';
+        final url =
+            '$baseUrl/scoreboard?dates=${Uri.encodeComponent(monthStr)}';
         final data = await _getJson(url);
         final events = data['events'] as List<dynamic>? ?? [];
 
@@ -144,6 +277,9 @@ class EspnSource {
             date: matchDate.toLocal(),
             home: homeTeam,
             away: awayTeam,
+            leagueSlug: league.slug,
+            leagueName: league.name,
+            leagueLogo: league.logo,
           ));
         }
       } catch (_) {
@@ -156,9 +292,11 @@ class EspnSource {
   }
 
   Future<List<Map<String, dynamic>>> _fetchTeamScheduleEvents(
-      String teamId, int currentSeasonYear) async {
+      String leagueSlug, String teamId, int currentSeasonYear) async {
     final List<Map<String, dynamic>> allEvents = [];
     final Set<String> seenIds = {};
+
+    final baseUrl = _baseUrlFor(leagueSlug);
 
     final seasonsToFetch = [
       currentSeasonYear,
@@ -169,9 +307,10 @@ class EspnSource {
 
     for (int i = 0; i < seasonsToFetch.length; i++) {
       final season = seasonsToFetch[i];
+      final encodedTeamId = Uri.encodeComponent(teamId);
       final url = i == 0
-          ? '$_baseUrl/teams/$teamId/schedule'
-          : '$_baseUrl/teams/$teamId/schedule?season=$season';
+          ? '$baseUrl/teams/$encodedTeamId/schedule'
+          : '$baseUrl/teams/$encodedTeamId/schedule?season=$season';
 
       try {
         final data = await _getJson(url);
@@ -193,9 +332,11 @@ class EspnSource {
     return allEvents;
   }
 
-  Future<Map<String, dynamic>> _fetchSummary(String matchId) async {
+  Future<Map<String, dynamic>> _fetchSummary(
+      String leagueSlug, String matchId) async {
     try {
-      final url = '$_baseUrl/summary?event=$matchId';
+      final baseUrl = _baseUrlFor(leagueSlug);
+      final url = '$baseUrl/summary?event=${Uri.encodeComponent(matchId)}';
       return await _getJson(url);
     } catch (_) {
       return {};
@@ -204,8 +345,7 @@ class EspnSource {
 
   Map<String, int> _calcForm(
       List<Map<String, dynamic>> matches, bool targetIsHome) {
-    final filtered =
-        matches.where((m) => m['evMi'] == targetIsHome).toList();
+    final filtered = matches.where((m) => m['evMi'] == targetIsHome).toList();
     int played = filtered.length;
     int wins = 0;
     int draws = 0;
@@ -238,6 +378,7 @@ class EspnSource {
   }
 
   Future<Map<String, dynamic>> _processTeamData(
+    String leagueSlug,
     String teamId,
     String teamName,
     List<Map<String, dynamic>> scheduleEvents,
@@ -298,9 +439,8 @@ class EspnSource {
           '';
 
       final dateStr = ev['date']?.toString() ?? '';
-      final formattedDate = dateStr.length >= 10
-          ? dateStr.substring(0, 10)
-          : dateStr;
+      final formattedDate =
+          dateStr.length >= 10 ? dateStr.substring(0, 10) : dateStr;
 
       allBasicMatches.add({
         'id': ev['id']?.toString() ?? '',
@@ -317,8 +457,9 @@ class EspnSource {
 
     final top8Basic = allBasicMatches.take(8).toList();
 
-    final List<Future<Map<String, dynamic>>> summaryFutures =
-        top8Basic.map((m) => _fetchSummary(m['id'] as String)).toList();
+    final List<Future<Map<String, dynamic>>> summaryFutures = top8Basic
+        .map((m) => _fetchSummary(leagueSlug, m['id'] as String))
+        .toList();
 
     final summaries = await Future.wait(summaryFutures);
 
@@ -430,20 +571,21 @@ class EspnSource {
   Future<Map<String, dynamic>> matchData(Match m) async {
     final now = DateTime.now();
     final currentSeasonYear = now.month >= 7 ? now.year : now.year - 1;
+    final leagueSlug = m.leagueSlug;
 
     final homeEventsFuture =
-        _fetchTeamScheduleEvents(m.home.id, currentSeasonYear);
+        _fetchTeamScheduleEvents(leagueSlug, m.home.id, currentSeasonYear);
     final awayEventsFuture =
-        _fetchTeamScheduleEvents(m.away.id, currentSeasonYear);
+        _fetchTeamScheduleEvents(leagueSlug, m.away.id, currentSeasonYear);
 
     final results = await Future.wait([homeEventsFuture, awayEventsFuture]);
     final homeScheduleEvents = results[0];
     final awayScheduleEvents = results[1];
 
-    final homeDataFuture =
-        _processTeamData(m.home.id, m.home.name, homeScheduleEvents);
-    final awayDataFuture =
-        _processTeamData(m.away.id, m.away.name, awayScheduleEvents);
+    final homeDataFuture = _processTeamData(
+        leagueSlug, m.home.id, m.home.name, homeScheduleEvents);
+    final awayDataFuture = _processTeamData(
+        leagueSlug, m.away.id, m.away.name, awayScheduleEvents);
 
     final teamResults = await Future.wait([homeDataFuture, awayDataFuture]);
     final homeData = teamResults[0];
@@ -485,16 +627,17 @@ class EspnSource {
           seenH2hIds.add(evId);
 
           final dateStr = ev['date']?.toString() ?? '';
-          final formattedDate = dateStr.length >= 10
-              ? dateStr.substring(0, 10)
-              : dateStr;
+          final formattedDate =
+              dateStr.length >= 10 ? dateStr.substring(0, 10) : dateStr;
 
-          final hName = (homeComp['team'] as Map?)?['displayName']?.toString() ??
-              (homeComp['team'] as Map?)?['name']?.toString() ??
-              m.home.name;
-          final aName = (awayComp['team'] as Map?)?['displayName']?.toString() ??
-              (awayComp['team'] as Map?)?['name']?.toString() ??
-              m.away.name;
+          final hName =
+              (homeComp['team'] as Map?)?['displayName']?.toString() ??
+                  (homeComp['team'] as Map?)?['name']?.toString() ??
+                  m.home.name;
+          final aName =
+              (awayComp['team'] as Map?)?['displayName']?.toString() ??
+                  (awayComp['team'] as Map?)?['name']?.toString() ??
+                  m.away.name;
 
           final isTargetHome = homeComp['homeAway'] == 'home';
           final hScore = _parseScore(homeComp['score']);

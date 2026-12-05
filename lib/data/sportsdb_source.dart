@@ -9,8 +9,43 @@ class SportsDbSource {
 
   static const String _baseUrl = 'https://www.thesportsdb.com/api/v1/json/123';
 
-  Future<List<Match>> upcoming() async {
-    final uri = Uri.parse('$_baseUrl/eventsnextleague.php?id=4339');
+  Future<List<Match>> upcoming(League league) async {
+    String? sportsDbId;
+    if (league.id.isNotEmpty) {
+      sportsDbId = league.id;
+    } else {
+      switch (league.slug) {
+        case 'tur.1':
+          sportsDbId = '4339';
+          break;
+        case 'eng.1':
+          sportsDbId = '4328';
+          break;
+        case 'esp.1':
+          sportsDbId = '4335';
+          break;
+        case 'ita.1':
+          sportsDbId = '4332';
+          break;
+        case 'ger.1':
+          sportsDbId = '4331';
+          break;
+        case 'fra.1':
+          sportsDbId = '4334';
+          break;
+        case 'uefa.champions':
+          sportsDbId = '4480';
+          break;
+        default:
+          sportsDbId = null;
+      }
+    }
+
+    if (sportsDbId == null || sportsDbId.isEmpty) {
+      return [];
+    }
+
+    final uri = Uri.parse('$_baseUrl/eventsnextleague.php?id=$sportsDbId');
     try {
       final response = await _client.get(uri).timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
@@ -52,6 +87,9 @@ class SportsDbSource {
           date: date,
           home: home,
           away: away,
+          leagueSlug: league.slug,
+          leagueName: league.name,
+          leagueLogo: league.logo,
         ));
       }
       return matches;

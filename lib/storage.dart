@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'package:flutter/material.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'ai/ai_client.dart';
@@ -12,13 +11,15 @@ class AppStorage {
   final FlutterSecureStorage _secureStorage = const FlutterSecureStorage();
 
   static const String _keyProvider = 'ai_provider';
-  static const String _keyThemeMode = 'theme_mode';
+  static const String _keyWorkerUrl = 'worker_url';
+  static const String _keyFavorites = 'favorite_leagues';
   static const String _keyHistory = 'analysis_history';
 
   String _apiKeyStorageKey(AiProvider p) => 'api_key_${p.name}';
   String _modelStorageKey(AiProvider p) => 'model_${p.name}';
 
   Future<String?> apiKey(AiProvider p) async {
+    if (p == AiProvider.free) return '';
     return await _secureStorage.read(key: _apiKeyStorageKey(p));
   }
 
@@ -34,16 +35,40 @@ class AppStorage {
   Future<AiProvider> provider() async {
     final prefs = await SharedPreferences.getInstance();
     final val = prefs.getString(_keyProvider);
-    if (val == null) return AiProvider.gemini;
+    if (val == null) return AiProvider.free;
     return AiProvider.values.firstWhere(
       (e) => e.name == val,
-      orElse: () => AiProvider.gemini,
+      orElse: () => AiProvider.free,
     );
   }
 
   Future<void> setProvider(AiProvider p) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyProvider, p.name);
+  }
+
+  Future<String> workerUrl() async {
+    final prefs = await SharedPreferences.getInstance();
+    final val = prefs.getString(_keyWorkerUrl);
+    if (val == null || val.trim().isEmpty) {
+      return const String.fromEnvironment('WORKER_URL');
+    }
+    return val;
+  }
+
+  Future<void> setWorkerUrl(String v) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyWorkerUrl, v.trim());
+  }
+
+  Future<List<String>> favorites() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getStringList(_keyFavorites) ?? <String>[];
+  }
+
+  Future<void> setFavorites(List<String> favs) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList(_keyFavorites, favs);
   }
 
   Future<String> model(AiProvider p) async {
@@ -59,21 +84,6 @@ class AppStorage {
     final prefs = await SharedPreferences.getInstance();
     final valueToSave = v.trim().isEmpty ? p.defaultModel : v.trim();
     await prefs.setString(_modelStorageKey(p), valueToSave);
-  }
-
-  Future<ThemeMode> themeMode() async {
-    final prefs = await SharedPreferences.getInstance();
-    final val = prefs.getString(_keyThemeMode);
-    if (val == null) return ThemeMode.system;
-    return ThemeMode.values.firstWhere(
-      (e) => e.name == val,
-      orElse: () => ThemeMode.system,
-    );
-  }
-
-  Future<void> setThemeMode(ThemeMode m) async {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_keyThemeMode, m.name);
   }
 
   Future<List<Analysis>> history() async {

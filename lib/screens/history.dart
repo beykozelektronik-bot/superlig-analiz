@@ -106,7 +106,7 @@ class _HistoryScreenState extends State<HistoryScreen> {
                             title: Text(
                               item.title,
                               style: theme.textTheme.titleMedium?.copyWith(
-                                fontWeight: FontWeight.bold,
+                                fontWeight: FontWeight.w800,
                               ),
                             ),
                             subtitle: Padding(
@@ -173,3 +173,4 @@ class _HistoryScreenState extends State<HistoryScreen> {
     );
   }
 }
+

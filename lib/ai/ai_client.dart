@@ -2,15 +2,13 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
 
-enum AiProvider { gemini, groq, claude, openai }
+enum AiProvider { free, claude, openai }
 
 extension AiProviderExtension on AiProvider {
   String get label {
     switch (this) {
-      case AiProvider.gemini:
-        return 'Gemini';
-      case AiProvider.groq:
-        return 'Groq';
+      case AiProvider.free:
+        return 'Ücretsiz';
       case AiProvider.claude:
         return 'Claude';
       case AiProvider.openai:
@@ -20,10 +18,8 @@ extension AiProviderExtension on AiProvider {
 
   String get defaultModel {
     switch (this) {
-      case AiProvider.gemini:
-        return 'gemini-flash-latest';
-      case AiProvider.groq:
-        return 'llama-3.3-70b-versatile';
+      case AiProvider.free:
+        return '';
       case AiProvider.claude:
         return 'claude-sonnet-5-5';
       case AiProvider.openai:
@@ -31,16 +27,8 @@ extension AiProviderExtension on AiProvider {
     }
   }
 
-  bool get isFree {
-    switch (this) {
-      case AiProvider.gemini:
-      case AiProvider.groq:
-        return true;
-      case AiProvider.claude:
-      case AiProvider.openai:
-        return false;
-    }
-  }
+  bool get isFree => this == AiProvider.free;
+  bool get needsKey => this != AiProvider.free;
 }
 
 class AiException implements Exception {
@@ -53,6 +41,7 @@ class AiException implements Exception {
 
 class AiClient {
   final http.Client _client;
+  String lastSource = '';
 
   AiClient([http.Client? client]) : _client = client ?? http.Client();
 
@@ -62,22 +51,22 @@ class AiClient {
     required String model,
     required String system,
     required String user,
+    String workerUrl = '',
   }) async {
     try {
+      if (provider != AiProvider.free) {
+        final validModelRegex = RegExp(r'^[A-Za-z0-9._:/-]+$');
+        if (!validModelRegex.hasMatch(model)) {
+          throw const AiException('Geçersiz model adı');
+        }
+      }
+
       switch (provider) {
-        case AiProvider.gemini:
-          return await _completeGemini(
-            apiKey: apiKey,
-            model: model,
+        case AiProvider.free:
+          return await _completeFree(
             system: system,
             user: user,
-          );
-        case AiProvider.groq:
-          return await _completeGroq(
-            apiKey: apiKey,
-            model: model,
-            system: system,
-            user: user,
+            workerUrl: workerUrl,
           );
         case AiProvider.claude:
           return await _completeClaude(
@@ -95,11 +84,11 @@ class AiClient {
           );
       }
     } on TimeoutException {
-      throw const AiException('İstek zaman aşımına uğradı (90 sn)');
+      throw const AiException('İstek zaman aşımına uğradı');
     } on AiException {
       rethrow;
-    } catch (e) {
-      throw AiException('Bağlantı hatası: $e');
+    } catch (_) {
+      throw const AiException('Bağlantı hatası oluştu');
     }
   }
 
@@ -116,104 +105,70 @@ class AiClient {
     }
   }
 
-  Future<String> _completeGemini({
-    required String apiKey,
-    required String model,
+  Future<String> _completeFree({
     required String system,
     required String user,
+    required String workerUrl,
   }) async {
-    final url = Uri.parse(
-        'https://generativelanguage.googleapis.com/v1beta/models/$model:generateContent');
+    final trimmedWorkerUrl = workerUrl.trim();
+    if (trimmedWorkerUrl.isNotEmpty && trimmedWorkerUrl.startsWith('https://')) {
+      try {
+        final cleanUrl = trimmedWorkerUrl.endsWith('/')
+            ? trimmedWorkerUrl.substring(0, trimmedWorkerUrl.length - 1)
+            : trimmedWorkerUrl;
+        final url = Uri.parse('$cleanUrl/analiz');
 
-    final headers = {
-      'Content-Type': 'application/json',
-      'x-goog-api-key': apiKey,
-    };
+        final response = await _client.post(
+          url,
+          headers: {'Content-Type': 'application/json'},
+          body: jsonEncode({'prompt': user}),
+        ).timeout(const Duration(seconds: 45));
 
-    final body = jsonEncode({
-      'systemInstruction': {
-        'parts': [
-          {'text': system}
-        ]
-      },
-      'contents': [
-        {
-          'role': 'user',
-          'parts': [
-            {'text': user}
-          ]
+        if (response.statusCode == 200) {
+          final responseBody = utf8.decode(response.bodyBytes);
+          final data = jsonDecode(responseBody) as Map<String, dynamic>;
+          final text = data['text'] as String?;
+          final kaynak = data['kaynak'] as String?;
+          if (text != null && text.trim().isNotEmpty) {
+            lastSource = 'Sunucu (${kaynak ?? 'gemini'})';
+            return text;
+          }
         }
-      ],
-      'generationConfig': {
-        'responseMimeType': 'application/json',
+      } catch (_) {
+        // Worker çağrısında hata olursa doğrudan Pollinations fallback'ine geçilir.
       }
-    });
+    }
 
-    final response = await _client
-        .post(url, headers: headers, body: body)
-        .timeout(const Duration(seconds: 90));
+    // Fallback: Pollinations AI
+    final pollUrl = Uri.parse('https://text.pollinations.ai/openai');
+    final pollResponse = await _client.post(
+      pollUrl,
+      headers: {'Content-Type': 'application/json'},
+      body: jsonEncode({
+        'model': 'openai',
+        'messages': [
+          {'role': 'system', 'content': system},
+          {'role': 'user', 'content': user},
+        ],
+        'response_format': {'type': 'json_object'},
+      }),
+    ).timeout(const Duration(seconds: 90));
 
-    _handleStatusCode(response.statusCode);
-
-    final responseBody = utf8.decode(response.bodyBytes);
-    final data = jsonDecode(responseBody) as Map<String, dynamic>;
-
-    final candidates = data['candidates'] as List?;
-    if (candidates != null && candidates.isNotEmpty) {
-      final content = candidates[0]['content'] as Map<String, dynamic>?;
-      final parts = content?['parts'] as List?;
-      if (parts != null && parts.isNotEmpty) {
-        final text = parts[0]['text'] as String?;
-        if (text != null && text.isNotEmpty) {
-          return text;
+    if (pollResponse.statusCode == 200) {
+      final responseBody = utf8.decode(pollResponse.bodyBytes);
+      final data = jsonDecode(responseBody) as Map<String, dynamic>;
+      final choices = data['choices'] as List?;
+      if (choices != null && choices.isNotEmpty) {
+        final message = choices[0]['message'] as Map<String, dynamic>?;
+        final content = message?['content'] as String?;
+        if (content != null && content.isNotEmpty) {
+          lastSource = 'Pollinations';
+          return content;
         }
       }
     }
 
-    throw const AiException('Gemini servisinden yanıt alınamadı');
-  }
-
-  Future<String> _completeGroq({
-    required String apiKey,
-    required String model,
-    required String system,
-    required String user,
-  }) async {
-    final url = Uri.parse('https://api.groq.com/openai/v1/chat/completions');
-
-    final headers = {
-      'Content-Type': 'application/json',
-      'Authorization': 'Bearer $apiKey',
-    };
-
-    final body = jsonEncode({
-      'model': model,
-      'messages': [
-        {'role': 'system', 'content': system},
-        {'role': 'user', 'content': user},
-      ],
-      'response_format': {'type': 'json_object'},
-    });
-
-    final response = await _client
-        .post(url, headers: headers, body: body)
-        .timeout(const Duration(seconds: 90));
-
-    _handleStatusCode(response.statusCode);
-
-    final responseBody = utf8.decode(response.bodyBytes);
-    final data = jsonDecode(responseBody) as Map<String, dynamic>;
-
-    final choices = data['choices'] as List?;
-    if (choices != null && choices.isNotEmpty) {
-      final message = choices[0]['message'] as Map<String, dynamic>?;
-      final content = message?['content'] as String?;
-      if (content != null && content.isNotEmpty) {
-        return content;
-      }
-    }
-
-    throw const AiException('Groq servisinden yanıt alınamadı');
+    throw const AiException('Ücretsiz AI servisinden yanıt alınamadı');
   }
 
   Future<String> _completeClaude({
@@ -222,6 +177,10 @@ class AiClient {
     required String system,
     required String user,
   }) async {
+    if (apiKey.trim().isEmpty) {
+      throw const AiException('API anahtarı girilmedi');
+    }
+
     final url = Uri.parse('https://api.anthropic.com/v1/messages');
 
     final headers = {
@@ -260,6 +219,7 @@ class AiClient {
         }
       }
       if (textParts.isNotEmpty) {
+        lastSource = 'Claude';
         return textParts.join('\n');
       }
     }
@@ -273,6 +233,10 @@ class AiClient {
     required String system,
     required String user,
   }) async {
+    if (apiKey.trim().isEmpty) {
+      throw const AiException('API anahtarı girilmedi');
+    }
+
     final url = Uri.parse('https://api.openai.com/v1/chat/completions');
 
     final headers = {
@@ -303,6 +267,7 @@ class AiClient {
       final message = choices[0]['message'] as Map<String, dynamic>?;
       final content = message?['content'] as String?;
       if (content != null && content.isNotEmpty) {
+        lastSource = 'OpenAI';
         return content;
       }
     }

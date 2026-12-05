@@ -23,7 +23,10 @@ jobs:
           rm -f test/widget_test.dart
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <application android:allowBackup="false"|' $M
-          sed -i 's|android:label="superlig_analiz"|android:label="Süper Lig Analiz"|' $M
+          sed -i 's|android:label="superlig_analiz"|android:label="Maç Analizi"|' $M
+          sed -i 's|<queries>|<queries>\n        <intent><action android:name="android.intent.action.VIEW"/><data android:scheme="https"/></intent>|' $M
+          pip install --quiet pillow==11.3.0 || pip install --quiet pillow
+          python tools/ikon.py android
           grep -q android.permission.INTERNET $M
       - run: flutter pub get
       - name: Analiz
@@ -34,10 +37,10 @@ jobs:
         run: |
           set -o pipefail
           flutter test 2>&1 | tee log.txt || { echo "::error::$(grep -vE '^ *$' log.txt | tail -n 40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
-      - run: flutter build apk --release
-      - run: cp build/app/outputs/flutter-apk/app-release.apk superlig-analiz.apk
+      - run: flutter build apk --release --dart-define=WORKER_URL=${{ vars.WORKER_URL }}
+      - run: cp build/app/outputs/flutter-apk/app-release.apk mac-analizi.apk
       - uses: actions/upload-artifact@v4
-        with: { name: android-apk, path: superlig-analiz.apk }
+        with: { name: android-apk, path: mac-analizi.apk }
 
   windows:
     runs-on: windows-latest
@@ -50,18 +53,39 @@ jobs:
         run: |
           flutter create --platforms=windows --project-name superlig_analiz --org com.anindaustam .
           rm -f test/widget_test.dart
+          sed -i 's|L"superlig_analiz"|L"Ma\\u00e7 Analizi"|' windows/runner/main.cpp
+          sed -i 's|set(BINARY_NAME "superlig_analiz")|set(BINARY_NAME "MacAnalizi")|' windows/CMakeLists.txt
+          python -m pip install --quiet pillow
+          python tools/ikon.py windows
       - run: flutter pub get
       - name: Windows derle
         shell: bash
         run: |
           set -o pipefail
-          flutter build windows --release 2>&1 | tee log.txt || { grep -iE 'error' log.txt | head -n 9 | sed 's/^/::error::/'; exit 1; }
-      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath superlig-analiz-windows.zip
+          flutter build windows --release --dart-define=WORKER_URL=${{ vars.WORKER_URL }} 2>&1 | tee log.txt || { grep -iE 'error' log.txt | head -n 9 | sed 's/^/::error::/'; exit 1; }
+      - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath mac-analizi-windows.zip
       - uses: actions/upload-artifact@v4
-        with: { name: windows-exe, path: superlig-analiz-windows.zip }
+        with: { name: windows-exe, path: mac-analizi-windows.zip }
+
+  goruntu:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: subosito/flutter-action@v2
+        with: { channel: stable, cache: true }
+      - run: flutter pub get
+      - run: pip install --quiet pillow && python -c "import sys; sys.path.insert(0,'tools'); import ikon; ikon.ikon(512).save('ikon-onizleme.png')"
+      - name: Ekran goruntuleri
+        run: |
+          set -o pipefail
+          flutter test --update-goldens test_screens 2>&1 | tee log.txt || { echo "::error::$(grep -vE '^ *$' log.txt | tail -n 40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
+          cp ikon-onizleme.png test_screens/cikti/
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: goruntuler, path: test_screens/cikti }
 
   yayinla:
-    needs: [android, windows]
+    needs: [android, windows, goruntu]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -74,4 +98,7 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           gh release view son >/dev/null 2>&1 || gh release create son --title "Son sürüm" --notes "Android APK ve Windows (zip içinde .exe)" --target "$GITHUB_SHA"
-          gh release upload son superlig-analiz.apk superlig-analiz-windows.zip --clobber
+          gh release edit son --title "Maç Analizi - son sürüm"
+          gh release upload son mac-analizi.apk mac-analizi-windows.zip ./*.png --clobber
+          gh release delete-asset son superlig-analiz.apk -y || true
+          gh release delete-asset son superlig-analiz-windows.zip -y || true

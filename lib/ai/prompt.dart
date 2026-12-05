@@ -2,7 +2,7 @@ import 'dart:convert';
 import '../models.dart';
 
 const String systemPrompt = '''
-Sen Türkiye Süper Lig futbol maçları için uzman bir veri analistisin. 
+Sen dünyadaki tüm liglerin ve turnuvaların futbol maçları için uzman bir veri analistisin. 
 Sana verilen istatistiksel maç verilerini (son maçlar, form durumu, aralarındaki maçlar, korner, faul, kart vb.) analiz ederek kesinlikle SADECE ve SADECE aşağıdaki JSON formatında yanıt vermelisin.
 
 JSON Şeması:

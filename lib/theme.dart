@@ -1,45 +1,109 @@
 import 'package:flutter/material.dart';
 
-const Color kPrimary = Color(0xFF0B6E4F);
-const Color kSecondary = Color(0xFFF2A900);
-const Color kBackgroundLight = Color(0xFFF5F7F6);
-const Color kBackgroundDark = Color(0xFF0F1512);
+const Color kBackground = Color(0xFF0B1628);
+const Color kSurface = Color(0xFF13213D);
+const Color kBrand = Color(0xFF1B3A6B);
+const Color kAccent = Color(0xFFF7841E);
+const Color kAccentPressed = Color(0xFFD96F12);
+const Color kText = Color(0xFFFFFFFF);
+const Color kTextSecondary = Color(0xFFA9B8D0);
+const Color kSuccess = Color(0xFF2ECC71);
+const Color kWarning = kAccent;
+const Color kDanger = Color(0xFFE53935);
 
-ThemeData buildTheme(Brightness b) {
-  final isDark = b == Brightness.dark;
-  final colorScheme = ColorScheme.fromSeed(
-    seedColor: kPrimary,
-    brightness: b,
-    primary: kPrimary,
-    secondary: kSecondary,
-    surface: isDark ? const Color(0xFF18221D) : Colors.white,
+Color probColor(int yuzde) {
+  if (yuzde >= 50) return kSuccess;
+  if (yuzde >= 30) return kWarning;
+  return kDanger;
+}
+
+ThemeData buildTheme() {
+  const colorScheme = ColorScheme.dark(
+    primary: kAccent,
+    onPrimary: Colors.white,
+    secondary: kBrand,
+    onSecondary: Colors.white,
+    surface: kSurface,
+    onSurface: kText,
+    error: kDanger,
+    onError: Colors.white,
   );
 
   return ThemeData(
     useMaterial3: true,
-    brightness: b,
+    brightness: Brightness.dark,
     colorScheme: colorScheme,
-    scaffoldBackgroundColor: isDark ? kBackgroundDark : kBackgroundLight,
-    appBarTheme: AppBarTheme(
-      backgroundColor: isDark ? const Color(0xFF141C18) : kPrimary,
-      foregroundColor: Colors.white,
+    scaffoldBackgroundColor: kBackground,
+    appBarTheme: const AppBarTheme(
+      backgroundColor: kSurface,
+      foregroundColor: kText,
       centerTitle: true,
       elevation: 0,
     ),
     cardTheme: CardThemeData(
-      color: isDark ? const Color(0xFF1A241F) : Colors.white,
-      elevation: 2,
+      color: kSurface,
+      elevation: 0,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: kBrand, width: 1),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
-      style: FilledButton.styleFrom(
-        backgroundColor: kPrimary,
-        foregroundColor: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(8),
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return kAccentPressed;
+          }
+          return kAccent;
+        }),
+        foregroundColor: WidgetStateProperty.all<Color>(Colors.white),
+        shape: WidgetStateProperty.all<OutlinedBorder>(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
         ),
+      ),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ButtonStyle(
+        backgroundColor: WidgetStateProperty.resolveWith<Color>((states) {
+          if (states.contains(WidgetState.pressed)) {
+            return kAccentPressed;
+          }
+          return kAccent;
+        }),
+        foregroundColor: WidgetStateProperty.all<Color>(Colors.white),
+        shape: WidgetStateProperty.all<OutlinedBorder>(
+          RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+          ),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: kAccent,
+        side: const BorderSide(color: kBrand),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(12),
+        ),
+      ),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: kSurface,
+      hintStyle: const TextStyle(color: kTextSecondary),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kBrand),
+      ),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kBrand),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: kAccent, width: 2),
       ),
     ),
   );

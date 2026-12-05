@@ -4,6 +4,7 @@ import '../ai/prompt.dart';
 import '../data/repository.dart';
 import '../models.dart';
 import '../storage.dart';
+import '../theme.dart';
 import '../widgets/footer.dart';
 import 'settings.dart';
 
@@ -45,14 +46,15 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       _isLoading = true;
       _errorMessage = null;
       _missingKey = false;
-      _statusMessage = 'Ayarlar ve API anahtarı kontrol ediliyor...';
+      _statusMessage = 'Ayarlar ve sağlayıcı kontrol ediliyor...';
     });
 
     try {
       final provider = await AppStorage.instance.provider();
       final apiKey = await AppStorage.instance.apiKey(provider);
+      final workerUrl = await AppStorage.instance.workerUrl();
 
-      if (apiKey == null || apiKey.trim().isEmpty) {
+      if (provider.needsKey && (apiKey == null || apiKey.trim().isEmpty)) {
         setState(() {
           _isLoading = false;
           _missingKey = true;
@@ -80,10 +82,11 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       final aiClient = AiClient();
       final rawResponse = await aiClient.complete(
         provider: provider,
-        apiKey: apiKey,
+        apiKey: apiKey ?? '',
         model: model,
         system: systemPrompt,
         user: userPrompt,
+        workerUrl: workerUrl,
       );
 
       setState(() {
@@ -91,11 +94,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       });
 
       final parsedResult = parseResult(rawResponse);
+      final activeProviderLabel = '${provider.label} (${aiClient.lastSource})';
 
       final analysis = Analysis(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         title: '${widget.match!.home.name} - ${widget.match!.away.name}',
-        provider: provider.label,
+        provider: activeProviderLabel,
         text: rawResponse,
         result: parsedResult,
         createdAt: DateTime.now(),
@@ -265,7 +269,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           _buildMetaInfoCard(context),
           const SizedBox(height: 16),
           Card(
-            color: Theme.of(context).colorScheme.surfaceVariant,
+            color: kSurface,
             elevation: 0,
             child: Padding(
               padding: const EdgeInsets.all(12.0),
@@ -274,7 +278,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.bodySmall?.copyWith(
                       fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurfaceVariant,
+                      color: kTextSecondary,
                     ),
               ),
             ),
@@ -292,7 +296,6 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         '${_analysis!.createdAt.day.toString().padLeft(2, '0')}.${_analysis!.createdAt.month.toString().padLeft(2, '0')}.${_analysis!.createdAt.year} ${_analysis!.createdAt.hour.toString().padLeft(2, '0')}:${_analysis!.createdAt.minute.toString().padLeft(2, '0')}';
 
     return Card(
-      elevation: 2,
       child: Padding(
         padding: const EdgeInsets.all(16.0),
         child: Column(
@@ -301,7 +304,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               _analysis!.title,
               textAlign: TextAlign.center,
               style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
+                fontWeight: FontWeight.w800,
               ),
             ),
             const SizedBox(height: 8),
@@ -317,7 +320,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                 Text(
                   dateStr,
                   style: theme.textTheme.bodySmall?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
+                    color: kTextSecondary,
                   ),
                 ),
               ],
@@ -559,8 +562,9 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: Theme.of(context).colorScheme.surfaceVariant.withOpacity(0.5),
+        color: kBrand.withOpacity(0.3),
         borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: kBrand),
       ),
       child: Column(
         children: [
@@ -653,11 +657,11 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 
     Color guvenColor;
     if (guven.toLowerCase().contains('yüksek')) {
-      guvenColor = Colors.green;
+      guvenColor = kSuccess;
     } else if (guven.toLowerCase().contains('düşük')) {
-      guvenColor = Colors.red;
+      guvenColor = kDanger;
     } else {
-      guvenColor = Colors.orange;
+      guvenColor = kWarning;
     }
 
     return Card(
@@ -698,16 +702,14 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                   Icon(
                     Icons.info_outline,
                     size: 18,
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: kTextSecondary,
                   ),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(
                       'Veri Notu: $veriNotu',
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .onSurfaceVariant,
+                            color: kTextSecondary,
                           ),
                     ),
                   ),
@@ -751,17 +753,17 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               children: [
                 Expanded(
                   flex: val1.clamp(1, 100),
-                  child: Container(color: Colors.blue),
+                  child: Container(color: probColor(val1)),
                 ),
                 const SizedBox(width: 2),
                 Expanded(
                   flex: val2.clamp(1, 100),
-                  child: Container(color: Colors.amber),
+                  child: Container(color: probColor(val2)),
                 ),
                 const SizedBox(width: 2),
                 Expanded(
                   flex: val3.clamp(1, 100),
-                  child: Container(color: Colors.red),
+                  child: Container(color: probColor(val3)),
                 ),
               ],
             ),
@@ -799,15 +801,13 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
               children: [
                 Expanded(
                   flex: val1.clamp(1, 100),
-                  child: Container(color: Theme.of(context).colorScheme.primary),
+                  child: Container(color: probColor(val1)),
                 ),
                 const SizedBox(width: 2),
                 Expanded(
                   flex: val2.clamp(1, 100),
                   child: Container(
-                      color: Theme.of(context)
-                          .colorScheme
-                          .surfaceVariant),
+                      color: probColor(val2)),
                 ),
               ],
             ),

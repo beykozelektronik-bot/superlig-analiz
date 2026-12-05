@@ -1,7 +1,7 @@
 name: superlig_analiz
-description: Süper Lig maç analizi
+description: Maç Analizi
 publish_to: none
-version: 1.0.0+1
+version: 2.0.0+2
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
@@ -12,6 +12,7 @@ dependencies:
   http: ^1.2.0
   flutter_secure_storage: ^9.2.4
   shared_preferences: ^2.3.0
+  url_launcher: ^6.3.0
 
 dev_dependencies:
   flutter_test:
@@ -19,3 +20,6 @@ dev_dependencies:
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/anindaustam-logo.png
+    - assets/leagues.json

@@ -8,3 +8,4 @@ build/
 /windows/
 KONTROL.json
 *.env
+test_screens/cikti/
