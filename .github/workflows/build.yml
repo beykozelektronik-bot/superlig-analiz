@@ -12,8 +12,8 @@ jobs:
   android:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
         with: { distribution: temurin, java-version: "17" }
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
@@ -26,8 +26,14 @@ jobs:
           sed -i 's|android:label="superlig_analiz"|android:label="Süper Lig Analiz"|' $M
           grep -q android.permission.INTERNET $M
       - run: flutter pub get
-      - run: flutter analyze --no-fatal-infos --no-fatal-warnings
-      - run: flutter test
+      - name: Analiz
+        run: |
+          set -o pipefail
+          flutter analyze --no-fatal-infos --no-fatal-warnings 2>&1 | tee log.txt || { grep -E '^ *error' log.txt | head -n 9 | sed 's/^/::error::/'; exit 1; }
+      - name: Test
+        run: |
+          set -o pipefail
+          flutter test 2>&1 | tee log.txt || { echo "::error::$(grep -vE '^ *$' log.txt | tail -n 40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
       - run: flutter build apk --release
       - run: cp build/app/outputs/flutter-apk/app-release.apk superlig-analiz.apk
       - uses: actions/upload-artifact@v4
@@ -36,7 +42,7 @@ jobs:
   windows:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
       - uses: subosito/flutter-action@v2
         with: { channel: stable, cache: true }
       - name: Windows klasorunu olustur
@@ -45,7 +51,11 @@ jobs:
           flutter create --platforms=windows --project-name superlig_analiz --org com.anindaustam .
           rm -f test/widget_test.dart
       - run: flutter pub get
-      - run: flutter build windows --release
+      - name: Windows derle
+        shell: bash
+        run: |
+          set -o pipefail
+          flutter build windows --release 2>&1 | tee log.txt || { grep -iE 'error' log.txt | head -n 9 | sed 's/^/::error::/'; exit 1; }
       - run: Compress-Archive -Path build/windows/x64/runner/Release/* -DestinationPath superlig-analiz-windows.zip
       - uses: actions/upload-artifact@v4
         with: { name: windows-exe, path: superlig-analiz-windows.zip }
