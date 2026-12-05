@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'prompt.dart';
 
 enum AiProvider { free, claude, openai }
 
@@ -130,6 +131,7 @@ class AiClient {
           final text = data['text'] as String?;
           final kaynak = data['kaynak'] as String?;
           if (text != null && text.trim().isNotEmpty) {
+            parseResult(text); // biçim yanlışsa yedeğe geç
             lastSource = 'Sunucu (${kaynak ?? 'gemini'})';
             return text;
           }
