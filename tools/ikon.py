@@ -15,9 +15,9 @@ def figur():
     logo = Image.open("assets/anindaustam-logo.png").convert("RGBA")
     w, h = logo.size
     # sol bolum: ev + usta; yazi ve alt cizgi cokgenle silinir
-    f = logo.crop((int(w * 0.04), 0, int(w * 0.38), h))
-    x0 = int(w * 0.04)
-    sil = [(0.338, 0.42), (0.40, 0.42), (0.40, 1.0), (0.27, 1.0), (0.27, 0.90)]
+    f = logo.crop((0, 0, int(w * 0.38), h))
+    x0 = 0
+    sil = [(0.343, 0.44), (0.40, 0.44), (0.40, 1.0), (0.29, 1.0), (0.29, 0.92)]
     ImageDraw.Draw(f).polygon([(x * w - x0, y * h) for x, y in sil], fill=(0, 0, 0, 0))
     px = f.load()
     for y in range(f.height):
@@ -50,10 +50,11 @@ def android():
     for ad, b in {"mdpi": 48, "hdpi": 72, "xhdpi": 96, "xxhdpi": 144, "xxxhdpi": 192}.items():
         buyuk.resize((b, b), Image.LANCZOS).save(f"{res}/mipmap-{ad}/ic_launcher.png")
     # acilis: beyaz kart icinde logo
-    logo = Image.open("assets/anindaustam-logo.png").convert("RGBA").resize((640, 188), Image.LANCZOS)
+    logo = Image.open("assets/anindaustam-logo.png").convert("RGBA")
+    logo = logo.resize((640, round(640 * logo.height / logo.width)), Image.LANCZOS)
     kart = Image.new("RGBA", (720, 260), (0, 0, 0, 0))
     ImageDraw.Draw(kart).rounded_rectangle((0, 0, 719, 259), 40, fill="white")
-    kart.alpha_composite(logo, (40, 36))
+    kart.alpha_composite(logo, (40, (260 - logo.height) // 2))
     os.makedirs(f"{res}/drawable-xxhdpi", exist_ok=True)
     kart.save(f"{res}/drawable-xxhdpi/splash_card.png")
     zemin = f"""<?xml version="1.0" encoding="utf-8"?>
