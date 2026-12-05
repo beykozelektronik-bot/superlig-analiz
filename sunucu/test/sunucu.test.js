@@ -258,6 +258,10 @@ test('genel: bilinmeyen yol, yanlış yöntem, bozuk JSON, yanlış içerik tür
   const r = await fetch(`${adres}/api/saglik`);
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   assert.match(r.headers.get('strict-transport-security'), /max-age/);
+  for (const y of ['/', '/Yonetim', '/y%C3%B6netim', '/admin']) {
+    const r2 = await fetch(adres + y, { redirect: 'manual' });
+    assert.equal(r2.status, 302, y); assert.equal(r2.headers.get('location'), '/yonetim');
+  }
   const panel = await fetch(`${adres}/yonetim`);
   assert.equal(panel.status, 200);
   assert.match(panel.headers.get('content-security-policy'), /script-src 'self'/);

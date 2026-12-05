@@ -765,6 +765,16 @@ export function uygulamaOlustur({
       sinir.genel.say(ip);
 
       if (req.method === 'GET' && publicDizini && STATIK[url.pathname]) return statikGonder(res, url.pathname);
+      // Ana adres ve yanlış yazımlar (büyük harf, ö, .html) panele yönlenir
+      if (req.method === 'GET' && publicDizini) {
+        let yol = url.pathname;
+        try { yol = decodeURIComponent(yol); } catch { /* bozuk adres */ }
+        yol = yol.toLocaleLowerCase('tr').replace(/ö/g, 'o').replace(/\/+$/, '');
+        if (['', '/yonetim', '/yonetim.html', '/panel', '/admin'].includes(yol)) {
+          res.writeHead(302, { ...GUVENLIK_BASLIKLARI, Location: '/yonetim', 'Cache-Control': 'no-store' });
+          return res.end();
+        }
+      }
 
       let yolVar = false;
       for (const [yontem, desen, fn] of ROTALAR) {
