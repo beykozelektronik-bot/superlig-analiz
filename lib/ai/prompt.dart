@@ -92,7 +92,10 @@ Map<String, dynamic> parseResult(String raw) {
   final ilkYari = _normalizeThreeWay(parsed['ilkYari']);
   final ikinciYari = _normalizeThreeWay(parsed['ikinciYari']);
 
-  final toplamGolRaw = parsed['toplamGol'] as Map<String, dynamic>? ?? {};
+  final toplamGolInput = parsed['toplamGol'];
+  final Map<String, dynamic> toplamGolRaw = (toplamGolInput is Map<String, dynamic>)
+      ? toplamGolInput
+      : (toplamGolInput is Map ? toplamGolInput.map((k, v) => MapEntry(k.toString(), v)) : <String, dynamic>{});
   final toplamGol = {
     'ust15': _toInt(toplamGolRaw['ust15']),
     'ust25': _toInt(toplamGolRaw['ust25']),

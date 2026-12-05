@@ -40,6 +40,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
   }
 
   Future<void> _startAnalysis() async {
+    if (!mounted) return;
     if (widget.match == null) return;
 
     setState(() {
@@ -51,10 +52,14 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
 
     try {
       final provider = await AppStorage.instance.provider();
+      if (!mounted) return;
       final apiKey = await AppStorage.instance.apiKey(provider);
+      if (!mounted) return;
       final workerUrl = await AppStorage.instance.workerUrl();
+      if (!mounted) return;
 
       if (provider.needsKey && (apiKey == null || apiKey.trim().isEmpty)) {
+        if (!mounted) return;
         setState(() {
           _isLoading = false;
           _missingKey = true;
@@ -64,12 +69,14 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         return;
       }
 
+      if (!mounted) return;
       setState(() {
         _statusMessage = 'Maç verileri ve istatistikler toplanıyor...';
       });
 
       final repository = Repository();
       final matchDataMap = await repository.matchData(widget.match!);
+      if (!mounted) return;
 
       setState(() {
         _statusMessage =
@@ -77,6 +84,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       });
 
       final model = await AppStorage.instance.model(provider);
+      if (!mounted) return;
       final userPrompt = buildUserPrompt(widget.match!, matchDataMap);
 
       final aiClient = AiClient();
@@ -88,6 +96,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         user: userPrompt,
         workerUrl: workerUrl,
       );
+      if (!mounted) return;
 
       setState(() {
         _statusMessage = 'Analiz yanıtı ayrıştırılıyor...';
@@ -106,6 +115,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       );
 
       await AppStorage.instance.addAnalysis(analysis);
+      if (!mounted) return;
 
       if (mounted) {
         setState(() {
@@ -114,10 +124,19 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         });
       }
     } catch (e) {
+      if (!mounted) return;
+      
+      String displayError;
+      if (e is FormatException || e is TypeError) {
+        displayError = 'Yapay zekadan geçersiz yanıt geldi. Lütfen tekrar deneyin.';
+      } else {
+        displayError = e.toString().replaceAll('Exception: ', '');
+      }
+
       if (mounted) {
         setState(() {
           _isLoading = false;
-          _errorMessage = e.toString().replaceAll('Exception: ', '');
+          _errorMessage = displayError;
         });
       }
     }
@@ -199,6 +218,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
                   ),
                 )
                     .then((_) {
+                  if (!mounted) return;
                   if (widget.saved == null && widget.match != null) {
                     _startAnalysis();
                   }
