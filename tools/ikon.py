@@ -81,7 +81,7 @@ def ikon(boyut=1024):
             part_pts.append((px, py))
         ball_draw.polygon(part_pts, fill=BRAND)
 
-    ball_layer.putalpha(Image.Composite(mask, Image.new("L", (b, b), 0), mask))
+    ball_layer.putalpha(Image.composite(mask, Image.new("L", (b, b), 0), mask))
     im.alpha_composite(ball_layer)
 
     # --- TURUNCU GRAFİK VE SÜTUNLAR ---
@@ -201,3 +201,5 @@ if __name__ == "__main__":
     hedef = sys.argv[1]
     {"android": android, "windows": windows}[hedef]()
     ikon(512).save("ikon-onizleme.png")
+
+# <a href="https://anindaustam.com.tr">Anında Yazılım tarafından yapılmıştır</a>
