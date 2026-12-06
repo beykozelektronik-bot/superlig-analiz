@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { islem } from './db.js';
 import { ayarlarKur, fiyatHesapla } from './ayarlar.js';
+import { ortakKararKur } from './ortakKarar.js';
+import { takipKur } from './takip.js';
 import {
   parolaHashle, parolaDogrula, sahteDogrula, tokenUret, tokenHash, kodUret, kodHash, esitMi,
   odemeKoduUret, totpGizliUret, totpDogrula, HizSiniri,
@@ -79,11 +81,27 @@ function idAl(v) {
  * -> { isle(req, res), temizle(), takiliIade() }
  */
 export function uygulamaOlustur({
-  db, smtp, yz, sportsdb = null, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
+  db, smtp, yz, sportsdb = null, espn = null, guncelleme = null, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
   simdi = () => Date.now(), log = console,
 }) {
   if (!gizli || gizli.length < 32) throw new Error('SUNUCU_GIZLI en az 32 karakter olmalı.');
   const ayar = ayarlarKur(db);
+  // Sürüm 4: ESPN verisiyle zenginleştirme, 5 yapay zekanın ortak kararı, tutma oranı ve favoriler
+  const takip = takipKur({ db, espn: espn ?? { ozet: async () => null }, simdi, log });
+  const ortak = yz?.adaylar && yz?.tekAnaliz ? ortakKararKur({ yz, log }) : null;
+  async function veriZenginlestir(mac, veri) {
+    if (!espn) return veri;
+    try {
+      const oz = await espn.ozet(mac.ligSlug, mac.id);
+      // Kimlik başka kaynaktan (TheSportsDB) geldiyse yanlış maçın verisi kullanılmasın: takım adları tutmalı
+      const ayni = (x, y) => { const n = (t) => String(t ?? '').toLocaleLowerCase('tr').replace(/[^a-z0-9ğüşıöç]/g, ''); return n(x) && (n(x).includes(n(y).slice(0, 5)) || n(y).includes(n(x).slice(0, 5))); };
+      if (oz && ayni(oz.ev, mac.ev) && ayni(oz.dep, mac.deplasman)) return { ...veri, ...takip.espnVeri(oz) };
+    } catch (e) { log.warn?.(`[espn] ${String(e?.message ?? e).slice(0, 120)}`); }
+    return veri;
+  }
+  async function yzAnaliz(mac, veri) {
+    return ortak ? ortak.analizEt(mac, veri) : yz.analizEt(mac, veri, ayar.al('yzSirasi'));
+  }
   const yonetici = yoneticiEposta.trim().toLowerCase();
 
   const sinir = {
@@ -551,8 +569,9 @@ export function uygulamaOlustur({
     calisanAnalizler.add(k.id);
     try {
       // 2) Yapay zeka
-      const { sonuc, kaynak } = await yz.analizEt(mac, JSON.parse(veriMetni), ayar.al('yzSirasi'));
+      const { sonuc, kaynak } = await yzAnaliz(mac, await veriZenginlestir(mac, JSON.parse(veriMetni)));
       db.prepare("UPDATE analizler SET durum = 'tamam', sonuc = ?, kaynak = ?, bitis = ? WHERE id = ?").run(JSON.stringify(sonuc), kaynak, simdi(), analizId);
+      try { takip.analizKaydet(analizId, mac); } catch (e) { log.warn?.(`[takip] ${e?.message ?? e}`); }
       const son = q.kullaniciId.get(k.id);
       return { sonuc, kaynak, fiyat: beklenen, ucretsiz, sinirsiz, kredi: son.kredi, ucretsizHak: son.ucretsiz_hak };
     } catch (e) {
@@ -567,6 +586,67 @@ export function uygulamaOlustur({
       calisanAnalizler.delete(k.id);
     }
   }
+
+  /** Favori maç için sunucunun kendi başlattığı analiz (ilk 11 açıklanınca). Kredi şimdi düşer. */
+  async function otomatikAnaliz(kullaniciId, mac, veri) {
+    const k = q.kullaniciId.get(kullaniciId);
+    if (!k || k.engelli) throw new Error('Hesap kullanılamıyor.');
+    const f = fiyatHesapla(mac, ayar.hepsi());
+    const sinirsiz = !!k.sinirsiz;
+    const ucretsiz = sinirsiz || k.ucretsiz_hak > 0;
+    const beklenen = ucretsiz ? 0 : f.fiyat;
+    const istekId = `fav-${mac.id}-${simdi()}`;
+    let analizId;
+    islem(db, () => {
+      if (sinirsiz) {
+        q.hareketEkle.run(k.id, 0, 'analiz', `Sınırsız üyelik (favori): ${mac.ev} - ${mac.deplasman}`, `istek:${istekId}`, k.kredi, simdi());
+      } else if (ucretsiz) {
+        if (db.prepare('UPDATE kullanicilar SET ucretsiz_hak = ucretsiz_hak - 1 WHERE id = ? AND ucretsiz_hak > 0').run(k.id).changes !== 1) {
+          throw Object.assign(new Error('Ücretsiz analiz hakkı bitti, kredi yetersiz.'), { kod: 'kredi' });
+        }
+        q.hareketEkle.run(k.id, 0, 'analiz', `Ücretsiz analiz (favori): ${mac.ev} - ${mac.deplasman}`, `istek:${istekId}`, k.kredi, simdi());
+      } else if (!krediDegistir(k.id, -f.fiyat, 'analiz', `Favori: ${mac.ev} - ${mac.deplasman}`, `istek:${istekId}`)) {
+        throw Object.assign(new Error(`Kredi yetersiz (${f.fiyat} kredi gerekli).`), { kod: 'kredi' });
+      }
+      analizId = Number(db.prepare("INSERT INTO analizler (kullanici_id, istek_id, mac_id, ev, deplasman, lig, kategori, fiyat, ucretsiz, durum, zaman) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'isleniyor', ?)")
+        .run(k.id, istekId, mac.id, mac.ev, mac.deplasman, mac.lig, f.kategori, beklenen, sinirsiz ? 2 : ucretsiz ? 1 : 0, simdi()).lastInsertRowid);
+    });
+    try {
+      const { sonuc, kaynak } = await yzAnaliz(mac, veri);
+      db.prepare("UPDATE analizler SET durum = 'tamam', sonuc = ?, kaynak = ?, bitis = ? WHERE id = ?").run(JSON.stringify(sonuc), kaynak, simdi(), analizId);
+      try { takip.analizKaydet(analizId, mac); } catch { /* istatistik için, analiz yine geçerli */ }
+      return { analizId };
+    } catch (e) {
+      analizIade(analizId, String(e?.message ?? e).slice(0, 200));
+      throw new Error('Analiz şu an yapılamadı, kredi iade edildi.');
+    }
+  }
+  let arkaPlanCalisiyor = false;
+  async function arkaPlan() {
+    if (arkaPlanCalisiyor) return;
+    arkaPlanCalisiyor = true;
+    try { await takip.favorileriIsle(otomatikAnaliz); await takip.sonuclariKontrol(); }
+    catch (e) { log.warn?.(`[arka plan] ${e?.message ?? e}`); }
+    finally { arkaPlanCalisiyor = false; }
+  }
+
+  async function favorilerim(req) { const k = kullaniciGerekli(req); return { favoriler: takip.favoriler(k.id) }; }
+  async function favoriEkle(req, g) {
+    const k = dogrulanmisGerekli(req);
+    try { return { favori: takip.favoriEkle(k.id, macAl(g.mac)) }; } catch (e) { if (e instanceof HttpHata) throw e; throw hata(400, String(e?.message ?? e)); }
+  }
+  async function favoriSil(req, g) { const k = kullaniciGerekli(req); takip.favoriSil(k.id, idAl(g.id)); return { tamam: true }; }
+  async function favoriOkundu(req, g) { const k = kullaniciGerekli(req); takip.okunduYap(k.id, idAl(g.id)); return { tamam: true }; }
+  async function surumSorgu(_req, _g, _res, url) {
+    const p = url.searchParams.get('platform');
+    return (guncelleme && guncelleme.surumBilgisi(p)) || { yok: true };
+  }
+  async function surumIndir(_req, _g, res, _url, p) {
+    if (!guncelleme) throw hata(404, 'Bulunamadı.');
+    guncelleme.dosyaGonder(res, p[1]);
+    return HAM_CEVAP;
+  }
+  async function yonetimTutma(req) { yoneticiGerekli(req); return takip.tutmaOrani({}); }
 
   function analizIade(analizId, neden) {
     islem(db, () => {
@@ -878,6 +958,13 @@ export function uygulamaOlustur({
     ['POST', /^\/api\/yonetim\/ayarlar$/, yonetimAyarla],
     ['GET', /^\/api\/yonetim\/analizler$/, yonetimAnalizler],
     ['GET', /^\/api\/yonetim\/denetim$/, yonetimDenetim],
+    ['GET', /^\/api\/yonetim\/tutma$/, yonetimTutma],
+    ['GET', /^\/api\/favoriler$/, favorilerim],
+    ['POST', /^\/api\/favoriler$/, favoriEkle],
+    ['POST', /^\/api\/favoriler\/sil$/, favoriSil],
+    ['POST', /^\/api\/favoriler\/okundu$/, favoriOkundu],
+    ['GET', /^\/api\/surum$/, surumSorgu],
+    ['GET', /^\/indir\/([a-z0-9.-]{1,80}\.(?:apk|zip))$/, surumIndir],
   ];
 
   // Yönetici paneli dosyaları (sabit liste; dosya yolu kullanıcıdan alınmaz)
@@ -952,7 +1039,7 @@ export function uygulamaOlustur({
     for (const [h, g] of geciciYonetim) if (g.bitis <= t) geciciYonetim.delete(h);
   }
 
-  return { isle, temizle, takiliIade, ayar };
+  return { isle, temizle, takiliIade, ayar, arkaPlan };
 }
 
 export const gizliUret = () => randomBytes(32).toString('base64url');

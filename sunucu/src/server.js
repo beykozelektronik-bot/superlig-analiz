@@ -9,6 +9,8 @@ import { dbAc } from './db.js';
 import { smtpKur } from './smtp.js';
 import { yzKur, SAGLAYICI_ADLARI } from './yz.js';
 import { sportsDbKur } from './sportsdb.js';
+import { espnKur } from './espnSunucu.js';
+import { guncellemeKur } from './guncelleme.js';
 import { uygulamaOlustur, SURUM } from './uygulama.js';
 
 export function sunucuBaslat({ host = '127.0.0.1', port = 8096, ...secenekler } = {}) {
@@ -58,6 +60,8 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     }),
     yz: yzKur({ anahtarlar, modeller }),
     sportsdb: sportsDbKur({ anahtar: e.SPORTSDB_KEY || '', db }),
+    espn: espnKur(),
+    guncelleme: guncellemeKur({ dizin: e.SURUM_DIZINI || '/var/lib/mac-analiz/surumler' }),
   });
   const iade = uygulama.takiliIade();
   if (iade) console.log(`[başlangıç] yarım kalan ${iade} analizin kredisi iade edildi`);
@@ -65,6 +69,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   yedekAl(db, yedekDizini);
   setInterval(() => { uygulama.temizle(); uygulama.takiliIade(); }, 10 * 60_000).unref();
   setInterval(() => yedekAl(db, yedekDizini), 6 * 3_600_000).unref();
+  setInterval(() => { uygulama.arkaPlan(); }, 10 * 60_000).unref();   // favoriler + tutma oranı
   const hazirYz = Object.entries(anahtarlar).filter(([a, v]) => (a === 'pollinations' ? v !== 'kapali' : !!v)).map(([a]) => a);
   console.log(`Anında Maç Analizi sunucusu ${SURUM} dinliyor: http://${host}:${port} (veritabanı: ${dbYolu}; yapay zeka: ${hazirYz.join(', ') || 'YOK'}; e-posta: ${e.SMTP_HOST ? 'açık' : 'KAPALI'}; ek ligler: ${e.SPORTSDB_KEY ? 'premium' : 'ücretsiz anahtar'})`);
 }

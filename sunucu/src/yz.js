@@ -1,40 +1,48 @@
 // Yapay zeka çağrıları SUNUCUDA yapılır; anahtarlar yalnızca ortam dosyasında durur, uygulamaya hiç gitmez.
 // Sıra panelden ayarlanır; anahtarı olmayan sağlayıcı atlanır, biri hata verirse sıradakine geçilir.
 
-// lib/ai/prompt.dart içindeki systemPrompt ile aynı (test/istem.test.js denetler).
+export const YEDEK_MODELLER = {
+  gemini: ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
+  groq: ['llama-3.3-70b-versatile', 'openai/gpt-oss-120b', 'qwen/qwen3-32b', 'meta-llama/llama-4-scout-17b-16e-instruct'],
+  mistral: ['mistral-small-latest'],
+  cerebras: ['gpt-oss-120b', 'llama-3.3-70b'],
+  openai: ['gpt-5-mini'],
+  claude: ['claude-sonnet-5-5'],
+};
+
 export const SISTEM_ISTEMI = `Sen dünyadaki tüm liglerin ve turnuvaların futbol maçları için uzman bir veri analistisin. 
 Sana verilen istatistiksel maç verilerini (son maçlar, form durumu, aralarındaki maçlar, korner, faul, kart vb.) analiz ederek kesinlikle SADECE ve SADECE aşağıdaki JSON formatında yanıt vermelisin.
 
 JSON Şeması:
 {
   "macSonucu": {
-    "ev": 45,
-    "beraberlik": 30,
-    "deplasman": 25
+    "ev": "<0-100 tam sayı>",
+    "beraberlik": "<0-100 tam sayı>",
+    "deplasman": "<0-100 tam sayı>"
   },
   "ilkYari": {
-    "ev": 40,
-    "beraberlik": 40,
-    "deplasman": 20
+    "ev": "<0-100 tam sayı>",
+    "beraberlik": "<0-100 tam sayı>",
+    "deplasman": "<0-100 tam sayı>"
   },
   "ikinciYari": {
-    "ev": 50,
-    "beraberlik": 25,
-    "deplasman": 25
+    "ev": "<0-100 tam sayı>",
+    "beraberlik": "<0-100 tam sayı>",
+    "deplasman": "<0-100 tam sayı>"
   },
   "toplamGol": {
-    "ust15": 75,
-    "ust25": 55,
-    "ust35": 30
+    "ust15": "<0-100 tam sayı>",
+    "ust25": "<0-100 tam sayı>",
+    "ust35": "<0-100 tam sayı>"
   },
-  "skorTahmini": "2-1",
-  "kgVar": 60,
-  "korner": "8-11",
-  "tac": "38-46",
-  "faul": "22-28",
-  "yorum": "Ev sahibi takımın iç saha performansı ve son maçlardaki hücum gücü dikkate alınmıştır.",
-  "guven": "Yüksek",
-  "veriNotu": "Taç istatistiği kaynakta bulunmadığından genel lig ortalamalarına göre tahmin edilmiştir."
+  "skorTahmini": "<ev>-<dep>",
+  "kgVar": "<0-100 tam sayı>",
+  "korner": "<alt>-<üst>",
+  "tac": "<alt>-<üst>",
+  "faul": "<alt>-<üst>",
+  "yorum": "<kısa açıklama>",
+  "guven": "<Düşük | Orta | Yüksek>",
+  "veriNotu": "<kısa açıklama>"
 }
 
 Kurallar:
@@ -45,6 +53,10 @@ Kurallar:
 5. Veri setinde bulunmayan alanlar (örneğin taç sayıları, detaylı sakat/cezalı listesi) için tahmin genel istatistiklere dayanarak yapılmalı ve bu durum 'veriNotu' alanında belirtilmelidir.
 6. Kesinlikle oyuncu adı veya sakatlık bilgisi UYDURMA.
 7. Tüm metin alanları Türkçe olmalıdır.
+8. Veride 'bahisOranlari' varsa (amerikan oran biçimi, örn. +150, -120) olasılıkları önce bunlardan çıkar ve ciddi bir gerekçe olmadan bunlardan çok uzaklaşma.
+9. Veride 'ilk11' yoksa kadroların açıklanmadığını veriNotu'nda belirt.
+10. Kesinlikle örnek ya da sabit sayı kopyalama, her maç için hesapla.
+11. puanDurumu ve son5 alanlarını kullan.
 `;
 
 /** Uygulamadaki buildUserPrompt ile aynı biçim. */
@@ -74,9 +86,12 @@ function ucluDuzelt(g) {
   const ev = tamsayi(g.ev), ber = tamsayi(g.beraberlik), dep = tamsayi(g.deplasman);
   const top = ev + ber + dep;
   if (top <= 0) return { ev: 34, beraberlik: 33, deplasman: 33 };
-  let r = [Math.round(ev / top * 100), Math.round(ber / top * 100), Math.round(dep / top * 100)];
+  let r = [Math.round((ev / top) * 100), Math.round((ber / top) * 100), Math.round((dep / top) * 100)];
   const fark = 100 - (r[0] + r[1] + r[2]);
-  if (fark) { const i = r[0] >= r[1] && r[0] >= r[2] ? 0 : r[1] >= r[2] ? 1 : 2; r[i] += fark; }
+  if (fark) {
+    const i = r[0] >= r[1] && r[0] >= r[2] ? 0 : r[1] >= r[2] ? 1 : 2;
+    r[i] += fark;
+  }
   r = r.map((x) => Math.min(100, Math.max(0, x)));
   return { ev: r[0], beraberlik: r[1], deplasman: r[2] };
 }
@@ -108,6 +123,46 @@ export function sonucCoz(ham) {
   };
 }
 
+// ---------- OpenRouter Ücretsiz Modeller ----------
+let openrouterOnbellek = null;
+let openrouterZaman = 0;
+
+export async function openrouterUcretsiz(anahtar = '', cagir = fetch) {
+  const simdi = Date.now();
+  if (openrouterOnbellek && simdi - openrouterZaman < 6 * 60 * 60 * 1000) {
+    return openrouterOnbellek;
+  }
+  try {
+    const headers = {};
+    if (anahtar) headers.Authorization = `Bearer ${anahtar}`;
+    const r = await cagir('https://openrouter.ai/api/v1/models', {
+      headers,
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const data = await r.json();
+    const liste = (data?.data || [])
+      .filter(
+        (m) =>
+          m &&
+          typeof m.id === 'string' &&
+          m.id.endsWith(':free') &&
+          String(m.pricing?.prompt) === '0' &&
+          String(m.pricing?.completion) === '0'
+      )
+      .sort((a, b) => (Number(b.context_length) || 0) - (Number(a.context_length) || 0))
+      .map((m) => m.id)
+      .slice(0, 8);
+    const benzersiz = Array.from(new Set(liste.filter((x) => x !== 'openrouter/free')));
+    benzersiz.push('openrouter/free');
+    openrouterOnbellek = benzersiz;
+    openrouterZaman = simdi;
+    return openrouterOnbellek;
+  } catch {
+    return ['openrouter/free'];
+  }
+}
+
 // ---------- Sağlayıcılar ----------
 const MODEL_DESENI = /^[A-Za-z0-9._:/-]{1,100}$/;
 
@@ -129,15 +184,23 @@ const UYUMLU = {
 function uyumluSaglayici(ad) {
   const [adres, varsayilanModel] = UYUMLU[ad];
   return async ({ anahtar, model, kullanici, cagir }) => {
-    const v = await istek(adres, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anahtar}` },
-      body: JSON.stringify({
-        model: model || varsayilanModel,
-        messages: [{ role: 'system', content: SISTEM_ISTEMI }, { role: 'user', content: kullanici }],
-        response_format: { type: 'json_object' },
-      }),
-    }, 90_000, cagir);
+    const v = await istek(
+      adres,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${anahtar}` },
+        body: JSON.stringify({
+          model: model || varsayilanModel,
+          messages: [
+            { role: 'system', content: SISTEM_ISTEMI },
+            { role: 'user', content: kullanici },
+          ],
+          response_format: { type: 'json_object' },
+        }),
+      },
+      90_000,
+      cagir
+    );
     return v?.choices?.[0]?.message?.content ?? '';
   };
 }
@@ -149,15 +212,20 @@ const ANAHTARSIZ = new Set(['pollinations']);
 const SAGLAYICILAR = {
   async gemini({ anahtar, model, kullanici, cagir }) {
     const m = model || 'gemini-flash-latest';
-    const v = await istek(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': anahtar },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SISTEM_ISTEMI }] },
-        contents: [{ role: 'user', parts: [{ text: kullanici }] }],
-        generationConfig: { responseMimeType: 'application/json' },
-      }),
-    }, 90_000, cagir);
+    const v = await istek(
+      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': anahtar },
+        body: JSON.stringify({
+          systemInstruction: { parts: [{ text: SISTEM_ISTEMI }] },
+          contents: [{ role: 'user', parts: [{ text: kullanici }] }],
+          generationConfig: { responseMimeType: 'application/json' },
+        }),
+      },
+      90_000,
+      cagir
+    );
     return v?.candidates?.[0]?.content?.parts?.map((x) => x.text ?? '').join('') ?? '';
   },
   groq: uyumluSaglayici('groq'),
@@ -166,38 +234,60 @@ const SAGLAYICILAR = {
   cerebras: uyumluSaglayici('cerebras'),
   openai: uyumluSaglayici('openai'),
   async claude({ anahtar, model, kullanici, cagir }) {
-    const v = await istek('https://api.anthropic.com/v1/messages', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-api-key': anahtar, 'anthropic-version': '2023-06-01' },
-      body: JSON.stringify({
-        model: model || 'claude-sonnet-5-5', max_tokens: 4000, system: SISTEM_ISTEMI,
-        messages: [{ role: 'user', content: kullanici }],
-      }),
-    }, 120_000, cagir);
-    return (v?.content ?? []).filter((x) => x.type === 'text').map((x) => x.text).join('\n');
+    const v = await istek(
+      'https://api.anthropic.com/v1/messages',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-api-key': anahtar, 'anthropic-version': '2023-06-01' },
+        body: JSON.stringify({
+          model: model || 'claude-sonnet-5-5',
+          max_tokens: 4000,
+          system: SISTEM_ISTEMI,
+          messages: [{ role: 'user', content: kullanici }],
+        }),
+      },
+      120_000,
+      cagir
+    );
+    return (v?.content ?? [])
+      .filter((x) => x.type === 'text')
+      .map((x) => x.text)
+      .join('\n');
   },
   async pollinations({ kullanici, cagir }) {
-    const v = await istek('https://text.pollinations.ai/openai', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: 'openai',
-        messages: [{ role: 'system', content: SISTEM_ISTEMI }, { role: 'user', content: kullanici }],
-        response_format: { type: 'json_object' },
-      }),
-    }, 90_000, cagir);
+    const v = await istek(
+      'https://text.pollinations.ai/openai',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: 'openai',
+          messages: [
+            { role: 'system', content: SISTEM_ISTEMI },
+            { role: 'user', content: kullanici },
+          ],
+          response_format: { type: 'json_object' },
+        }),
+      },
+      90_000,
+      cagir
+    );
     return v?.choices?.[0]?.message?.content ?? '';
   },
 };
 
 /**
- * yzKur({ anahtarlar: {gemini, groq, openrouter, ...}, modeller: {...}, cagir: fetch })
+ * yzKur({ anahtarlar: {gemini, groq, openrouter, ...}, modeller: {...}, cagir: fetch, log: console })
  * Pollinations anahtarsızdır; anahtarlar.pollinations === 'kapali' ise kullanılmaz.
  * analizEt(mac, veri, sira) -> { sonuc, kaynak }  (hepsi başarısızsa Error)
+ * hazir() -> kullanılabilir sağlayıcı adları dizisi
+ * adaylar() -> kullanılabilir [ad, model] çiftleri dizisi
+ * tekAnaliz(ad, model, mac, veri) -> sonucCoz(ham)
  */
 export function yzKur({ anahtarlar = {}, modeller = {}, cagir = fetch, log = console } = {}) {
-  const kullanilabilir = (ad) => ANAHTARSIZ.has(ad) ? anahtarlar[ad] !== 'kapali' : !!anahtarlar[ad];
+  const kullanilabilir = (ad) => (ANAHTARSIZ.has(ad) ? anahtarlar[ad] !== 'kapali' : !!anahtarlar[ad]);
   const hazir = () => SAGLAYICI_ADLARI.filter(kullanilabilir);
+
   async function analizEt(mac, veri, sira) {
     const kullanici = kullaniciIstemi(mac, veri);
     const denenen = [];
@@ -210,10 +300,98 @@ export function yzKur({ anahtarlar = {}, modeller = {}, cagir = fetch, log = con
       } catch (e) {
         // Anahtar veya ham istek ASLA günlüğe yazılmaz; sadece sağlayıcı adı ve kısa hata
         denenen.push(ad);
-        log.warn?.(`[yz] ${ad} başarısız: ${String(e?.message ?? e).slice(0, 120)}`);
+        (log.warn || log.error || log.log)?.(`[yz] ${ad} başarısız: ${String(e?.message ?? e).slice(0, 120)}`);
       }
     }
     throw new Error(denenen.length ? 'Yapay zeka servislerinden geçerli yanıt alınamadı.' : 'Sunucuda yapay zeka anahtarı tanımlı değil.');
   }
-  return { analizEt, hazir };
+
+  async function adaylar() {
+    const orModeller = kullanilabilir('openrouter')
+      ? await openrouterUcretsiz(anahtarlar.openrouter, cagir)
+      : ['openrouter/free'];
+
+    const providerModels = (ad) => {
+      const list = [];
+      if (modeller[ad] && MODEL_DESENI.test(modeller[ad])) {
+        list.push(modeller[ad]);
+      }
+      if (ad === 'openrouter') {
+        list.push(...orModeller);
+      } else if (ad === 'pollinations') {
+        list.push('openai');
+      } else if (YEDEK_MODELLER[ad]) {
+        list.push(...YEDEK_MODELLER[ad]);
+      }
+      return Array.from(new Set(list));
+    };
+
+    const eklenen = new Set();
+    const sonuc = [];
+
+    const ekle = (ad, model) => {
+      if (!kullanilabilir(ad) || !model) return;
+      const key = `${ad}:${model}`;
+      if (!eklenen.has(key)) {
+        eklenen.add(key);
+        sonuc.push([ad, model]);
+      }
+    };
+
+    // İlk modeller çeşitlilik sırasıyla:
+    const gM = providerModels('gemini');
+    if (gM[0]) ekle('gemini', gM[0]);
+
+    const grM = providerModels('groq');
+    if (grM[0]) ekle('groq', grM[0]);
+
+    const orM = providerModels('openrouter');
+    if (orM[0]) ekle('openrouter', orM[0]);
+    if (orM[1]) ekle('openrouter', orM[1]);
+    if (orM[2]) ekle('openrouter', orM[2]);
+
+    const cM = providerModels('cerebras');
+    if (cM[0]) ekle('cerebras', cM[0]);
+
+    const mM = providerModels('mistral');
+    if (mM[0]) ekle('mistral', mM[0]);
+
+    const pM = providerModels('pollinations');
+    if (pM[0]) ekle('pollinations', pM[0]);
+
+    // Kalan yedekler:
+    for (let i = 1; i < gM.length; i++) ekle('gemini', gM[i]);
+    for (let i = 1; i < grM.length; i++) ekle('groq', grM[i]);
+    for (let i = 3; i < orM.length; i++) ekle('openrouter', orM[i]);
+    for (let i = 1; i < cM.length; i++) ekle('cerebras', cM[i]);
+    for (let i = 1; i < mM.length; i++) ekle('mistral', mM[i]);
+
+    const clM = providerModels('claude');
+    for (const m of clM) ekle('claude', m);
+
+    const oaM = providerModels('openai');
+    for (const m of oaM) ekle('openai', m);
+
+    return sonuc;
+  }
+
+  async function tekAnaliz(ad, model, mac, veri) {
+    if (!SAGLAYICILAR[ad] || !kullanilabilir(ad)) {
+      throw new Error(`Sağlayıcı kullanılamaz: ${ad}`);
+    }
+    if (model && !MODEL_DESENI.test(model)) {
+      throw new Error(`Geçersiz model: ${model}`);
+    }
+    const kullanici = kullaniciIstemi(mac, veri);
+    try {
+      const ham = await SAGLAYICILAR[ad]({ anahtar: anahtarlar[ad], model, kullanici, cagir });
+      return sonucCoz(ham);
+    } catch (e) {
+      const kisaHata = String(e?.message ?? e).slice(0, 120);
+      (log.warn || log.error || log.log)?.(`[yz] ${ad}:${model} başarısız: ${kisaHata}`);
+      throw e;
+    }
+  }
+
+  return { analizEt, hazir, adaylar, tekAnaliz };
 }

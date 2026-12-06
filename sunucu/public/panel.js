@@ -224,6 +224,7 @@
     tablo('analizTablo', ['Tarih', 'Üye', 'Maç', 'Lig', 'Fiyat', 'Durum', 'Kaynak'], v.analizler.map((a) =>
       el('tr', {}, el('td', {}, tarih(a.zaman)), el('td', {}, a.eposta), el('td', {}, `${a.ev} - ${a.deplasman}`), el('td', {}, a.lig),
         el('td', {}, a.fiyat), el('td', { sinif: `durum-${a.durum}`, title: a.hata || '' }, DURUM[a.durum] || a.durum), el('td', {}, a.kaynak || ''))));
+    try { const t = await api('tutma'); $('tutmaOzet').textContent = t.toplam ? `Sonucu belli ${t.toplam} analiz: 1/X/2 tahmini ${t.tutan1x2} kez tuttu (%${t.oran1x2}). 2,5 üst/alt ${t.tutanUst}/${t.toplamUst} tuttu (%${t.oranUst}).` : 'Henüz sonucu belli olan analiz yok.'; tablo('tutmaTablo', ['Maç', 'Tahmin', 'Skor', 'Tuttu mu'], (t.son || []).map((s) => el('tr', {}, el('td', {}, `${s.ev} - ${s.deplasman}`), el('td', {}, s.tahmin === 'ev' ? '1' : s.tahmin === 'deplasman' ? '2' : s.tahmin === 'beraberlik' ? 'X' : String(s.tahmin ?? '')), el('td', {}, s.skor || ''), el('td', {}, s.tuttu ? 'Evet' : 'Hayır')))); } catch (e) { $('tutmaOzet').textContent = 'Tutma oranı alınamadı.'; }
   }
 
   async function ayarYukle() {
