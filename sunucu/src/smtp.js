@@ -12,7 +12,7 @@ const baslikKodla = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?
 export function smtpKur({ host = '', port = 465, kullanici = '', parola = '', gonderen = '', guvenli = true, sertifikaDogrula = true, log = console } = {}) {
   const yapilandirildi = !!(host && kullanici && parola);
 
-  async function gonder({ kime, konu, metin }) {
+  async function gonder({ kime, konu, metin, ekler = [] }) {
     if (!yapilandirildi) throw new Error('E-posta gönderimi yapılandırılmamış (SMTP ayarları boş).');
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(kime)) throw new Error('Geçersiz alıcı.');
     const kimden = gonderen || kullanici;
@@ -20,13 +20,29 @@ export function smtpKur({ host = '', port = 465, kullanici = '', parola = '', go
     return new Promise((coz, red) => {
       let soket, tampon = '', adim = 0, bitti = false, starttlsYapildi = false, sonCevap = '';
       const bitir = (hata) => { if (bitti) return; bitti = true; try { hata ? soket.destroy() : soket.end(); } catch { /* kapali */ } hata ? red(hata) : coz(sonCevap || true); };
-      const zaman = setTimeout(() => bitir(new Error('SMTP zaman aşımı')), 20_000); zaman.unref?.();
+      const zaman = setTimeout(() => bitir(new Error('SMTP zaman aşımı')), ekler.length ? 60_000 : 20_000); zaman.unref?.();
       const yaz = (s) => soket.write(`${s}\r\n`);
-      const mesaj = [
+      const satirla = (buf) => buf.toString('base64').match(/.{1,76}/g) ?? [];
+      const ortak = [
         `From: ${baslikKodla(kimden.replace(/<.*>/, '').trim() || 'Anında Maç Analizi')} <${adres}>`, `To: <${kime}>`, `Subject: ${baslikKodla(konu)}`,
-        `Message-ID: <${Date.now()}.${randomBytes(8).toString('hex')}@${adres.split('@')[1] || 'anindaustam.com.tr'}>`, 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', `Date: ${new Date().toUTCString()}`, '',
-        ...(b64(metin).match(/.{1,76}/g) ?? []),
-      ].join('\r\n');
+        `Message-ID: <${Date.now()}.${randomBytes(8).toString('hex')}@${adres.split('@')[1] || 'anindaustam.com.tr'}>`, 'MIME-Version: 1.0', `Date: ${new Date().toUTCString()}`,
+      ];
+      let mesaj;
+      if (!ekler.length) {
+        mesaj = [...ortak, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...satirla(Buffer.from(metin, 'utf8'))].join('\r\n');
+      } else {
+        // Ekli e-posta (dekont görüntüsü): multipart/mixed
+        const sinir = `----=_AMA_${randomBytes(12).toString('hex')}`;
+        const parcalar = [...ortak, `Content-Type: multipart/mixed; boundary="${sinir}"`, '',
+          `--${sinir}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...satirla(Buffer.from(metin, 'utf8'))];
+        for (const ek of ekler) {
+          const ad = String(ek.ad).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
+          parcalar.push(`--${sinir}`, `Content-Type: ${ek.tur}; name="${ad}"`, 'Content-Transfer-Encoding: base64',
+            `Content-Disposition: attachment; filename="${ad}"`, '', ...satirla(ek.veri));
+        }
+        parcalar.push(`--${sinir}--`);
+        mesaj = parcalar.join('\r\n');
+      }
       // Adım makinesi: her sunucu cevabı (3 haneli kod) bir sonraki komutu tetikler
       const adimlar = [
         /* 0 karşılama */ (k) => { if (k !== 220) return false; yaz('EHLO mac.anindaustam.com.tr'); return true; },

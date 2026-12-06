@@ -16,9 +16,15 @@ const YONETIM_OMRU = 12 * SAAT;
 const KOD_OMRU = 15 * DK;
 const KOD_DENEME = 5;
 const MAKS_GOVDE = 200 * 1024;
+const MAKS_DEKONT_GOVDE = 8 * 1024 * 1024;  // base64 ile ~5,5 MB dosya
+const MAKS_DEKONT = 5 * 1024 * 1024;
+const DEKONT_SINIRI = 3;                    // ödeme başına en fazla dekont
 const MAKS_VERI = 120_000;            // analize gönderilen istatistik verisi (karakter)
 const BEKLEYEN_ODEME_SINIRI = 3;
 const TAKILI_ANALIZ = 10 * DK;        // bu süreyi aşan "işleniyor" analizler iade edilir
+
+/** Uç noktanın cevabı kendisi yazdığını belirtir (dosya gönderimi). */
+const HAM_CEVAP = Symbol('ham');
 
 class HttpHata extends Error {
   constructor(durum, mesaj, ek = {}) { super(mesaj); this.durum = durum; this.ek = ek; }
@@ -89,6 +95,7 @@ export function uygulamaOlustur({
     kodGonderSaat: new HizSiniri(6, SAAT),
     kodDenemeIp: new HizSiniri(30, 15 * DK),
     odeme: new HizSiniri(10, SAAT),
+    dekont: new HizSiniri(10, SAAT),
     analiz: new HizSiniri(30, SAAT),
     yonetimIp: new HizSiniri(5, 15 * DK),
     yonetimGenel: new HizSiniri(20, 15 * DK),
@@ -100,7 +107,7 @@ export function uygulamaOlustur({
   const q = {
     kullaniciEposta: db.prepare('SELECT * FROM kullanicilar WHERE eposta = ?'),
     kullaniciId: db.prepare('SELECT * FROM kullanicilar WHERE id = ?'),
-    kullaniciEkle: db.prepare('INSERT INTO kullanicilar (eposta, parola, olusturma) VALUES (?, ?, ?)'),
+    kullaniciEkle: db.prepare('INSERT INTO kullanicilar (eposta, parola, olusturma, ucretsiz_hak) VALUES (?, ?, ?, ?)'),
     kodSil: db.prepare('DELETE FROM kodlar WHERE kullanici_id = ? AND tur = ?'),
     kodEkle: db.prepare('INSERT INTO kodlar (kullanici_id, tur, kod_hash, bitis, olusturma) VALUES (?, ?, ?, ?, ?)'),
     kodAl: db.prepare('SELECT * FROM kodlar WHERE kullanici_id = ? AND tur = ? ORDER BY id DESC LIMIT 1'),
@@ -178,7 +185,7 @@ export function uygulamaOlustur({
     return token;
   }
 
-  const kullaniciOzet = (k) => ({ eposta: k.eposta, kredi: k.kredi, dogrulandi: !!k.dogrulandi });
+  const kullaniciOzet = (k) => ({ eposta: k.eposta, kredi: k.kredi, dogrulandi: !!k.dogrulandi, ucretsizHak: k.ucretsiz_hak ?? 0, sinirsiz: !!k.sinirsiz });
 
   // ---------- İstek yardımcıları ----------
   function istemciIp(req) {
@@ -188,13 +195,13 @@ export function uygulamaOlustur({
     return es;
   }
 
-  async function govdeOku(req) {
+  async function govdeOku(req, sinirBayt = MAKS_GOVDE) {
     const tur = String(req.headers['content-type'] ?? '');
     if (!tur.startsWith('application/json')) throw hata(415, 'İçerik türü application/json olmalı.');
     const parcalar = []; let boy = 0;
     for await (const p of req) {
       boy += p.length;
-      if (boy > MAKS_GOVDE) throw hata(413, 'İstek çok büyük.');
+      if (boy > sinirBayt) throw hata(413, 'İstek çok büyük.');
       parcalar.push(p);
     }
     try {
@@ -278,7 +285,7 @@ export function uygulamaOlustur({
     let k = q.kullaniciEposta.get(eposta);
     if (!k) {
       const ozet = await parolaHashle(parola);
-      try { q.kullaniciEkle.run(eposta, ozet, simdi()); } catch { /* aynı anda iki kayıt */ }
+      try { q.kullaniciEkle.run(eposta, ozet, simdi(), ayar.al('ucretsizAnaliz')); } catch { /* aynı anda iki kayıt */ }
       k = q.kullaniciEposta.get(eposta);
       await kodGonder(k, 'eposta');
     } else if (!k.dogrulandi) {
@@ -400,7 +407,7 @@ export function uygulamaOlustur({
 
   async function odemelerim(req) {
     const k = kullaniciGerekli(req);
-    const liste = db.prepare('SELECT id, paket_id, tutar_tl AS tutar, kredi, kod, durum, olusturma, karar_zamani FROM odemeler WHERE kullanici_id = ? ORDER BY id DESC LIMIT 50').all(k.id);
+    const liste = db.prepare('SELECT id, paket_id, tutar_tl AS tutar, kredi, kod, durum, olusturma, karar_zamani, dekont_sayisi FROM odemeler WHERE kullanici_id = ? ORDER BY id DESC LIMIT 50').all(k.id);
     const a = ayar.hepsi();
     return { odemeler: liste, iban: a.iban, ibanAd: a.ibanAd, banka: a.banka };
   }
@@ -412,6 +419,52 @@ export function uygulamaOlustur({
     return { tamam: true };
   }
 
+  /** Dosyanın gerçekten JPEG/PNG/PDF olduğunu ilk baytlarından denetler (uzantıya güvenilmez). */
+  function dekontTuru(b) {
+    if (b.length > 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return 'image/jpeg';
+    if (b.length > 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'image/png';
+    if (b.length > 5 && b.subarray(0, 5).toString('latin1') === '%PDF-') return 'application/pdf';
+    return null;
+  }
+
+  async function dekontYukle(req, g) {
+    const k = dogrulanmisGerekli(req);
+    const id = idAl(g.id);
+    if (sinir.dekont.engelli(String(k.id))) throw hata(429, 'Çok fazla dosya yüklediniz, lütfen daha sonra tekrar deneyin.');
+    if (typeof g.veri !== 'string' || !/^[A-Za-z0-9+/=\s]+$/.test(g.veri)) throw hata(400, 'Dosya okunamadı.');
+    const veri = Buffer.from(g.veri, 'base64');
+    if (veri.length < 100) throw hata(400, 'Dosya boş veya bozuk.');
+    if (veri.length > MAKS_DEKONT) throw hata(413, 'Dosya çok büyük (en fazla 5 MB).');
+    const tur = dekontTuru(veri);
+    if (!tur) throw hata(415, 'Sadece JPG, PNG fotoğraf veya PDF yükleyebilirsiniz.');
+    sinir.dekont.say(String(k.id));
+    let o;
+    islem(db, () => {
+      o = db.prepare("SELECT * FROM odemeler WHERE id = ? AND kullanici_id = ?").get(id, k.id);
+      if (!o) throw hata(404, 'Ödeme bulunamadı.');
+      if (o.durum !== 'bekliyor') throw hata(409, 'Bu ödeme artık onay beklemiyor.');
+      if (o.dekont_sayisi >= DEKONT_SINIRI) throw hata(409, 'Bu ödeme için en fazla 3 dekont yükleyebilirsiniz.');
+      db.prepare('INSERT INTO dekontlar (odeme_id, tur, veri, boyut, zaman) VALUES (?, ?, ?, ?, ?)').run(id, tur, veri, veri.length, simdi());
+      db.prepare('UPDATE odemeler SET dekont_sayisi = dekont_sayisi + 1 WHERE id = ?').run(id);
+    });
+    kayitDus(k.id, 'dekont_yuklendi', { odeme: id, kod: o.kod, boyut: veri.length }, req);
+    // Dekont yöneticiye e-postayla gider; e-posta gitmese de dekont panelde görünür
+    let eposta = false;
+    if (yonetici) {
+      const uzanti = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }[tur];
+      const metin = `Yeni havale dekontu yüklendi.\n\nAçıklama kodu: ${o.kod}\nTutar: ${o.tutar_tl} TL\nKredi: ${o.kredi}\nÜye: ${k.eposta}\n\n`
+        + 'Banka hesabınızda bu kod ve tutarla havaleyi kontrol edip yönetici panelinden onaylayın:\nhttps://mac.anindaustam.com.tr/yonetim\n\nAnında Ustam tarafından yapılmıştır\n';
+      try {
+        await smtp.gonder({ kime: yonetici, konu: `Dekont: ${o.kod} - ${o.tutar_tl} TL`, metin, ekler: [{ ad: `dekont-${o.kod}.${uzanti}`, tur, veri }] });
+        eposta = true;
+        log.log?.(`[eposta] dekont gönderildi (ödeme ${id})`);
+      } catch (e) {
+        log.error?.(`[eposta] dekont gönderilemedi (ödeme ${id}): ${String(e?.message ?? e).slice(0, 160)}`);
+      }
+    }
+    return { tamam: true, mesaj: 'Dekontunuz alındı. Ödemeniz kontrol edilip onaylandığında kredi hesabınıza eklenecek.', eposta };
+  }
+
   async function hareketlerim(req) {
     const k = kullaniciGerekli(req);
     return { hareketler: db.prepare('SELECT miktar, tur, aciklama, bakiye_sonra, zaman FROM kredi_hareketleri WHERE kullanici_id = ? ORDER BY id DESC LIMIT 100').all(k.id) };
@@ -421,7 +474,13 @@ export function uygulamaOlustur({
     const k = kullaniciGerekli(req);
     const mac = macAl(g.mac);
     const f = fiyatHesapla(mac, ayar.hepsi());
-    return { ...f, kredi: k.kredi, yeterli: k.kredi >= f.fiyat };
+    if (k.sinirsiz) {
+      return { ...f, normalFiyat: f.fiyat, fiyat: 0, ucretsiz: true, sinirsiz: true, kalanUcretsiz: 0, aciklama: 'Sınırsız üyelik', kredi: k.kredi, yeterli: true };
+    }
+    if (k.ucretsiz_hak > 0) {
+      return { ...f, normalFiyat: f.fiyat, fiyat: 0, ucretsiz: true, kalanUcretsiz: k.ucretsiz_hak, aciklama: 'Ücretsiz analiz', kredi: k.kredi, yeterli: true };
+    }
+    return { ...f, normalFiyat: f.fiyat, ucretsiz: false, kalanUcretsiz: 0, kredi: k.kredi, yeterli: k.kredi >= f.fiyat };
   }
 
   async function analiz(req, g) {
@@ -440,18 +499,32 @@ export function uygulamaOlustur({
       throw hata(409, 'Bu istek daha önce başarısız oldu ve krediniz iade edildi. Lütfen yeniden analiz başlatın.');
     }
     const f = fiyatHesapla(mac, ayar.hepsi());
-    if (g.fiyat !== f.fiyat) throw hata(409, `Fiyat güncellendi: bu analiz ${f.fiyat} kredi. Lütfen tekrar onaylayın.`, { fiyat: f.fiyat, kategori: f.kategori, aciklama: f.aciklama });
+    const guncel = q.kullaniciId.get(k.id);
+    const sinirsiz = !!guncel.sinirsiz;
+    const ucretsiz = sinirsiz || guncel.ucretsiz_hak > 0;
+    const beklenen = ucretsiz ? 0 : f.fiyat;
+    if (g.fiyat !== beklenen) {
+      throw hata(409, ucretsiz ? 'Bu analiz ücretsiz hakkınızdan karşılanacak. Lütfen tekrar onaylayın.' : `Fiyat güncellendi: bu analiz ${f.fiyat} kredi. Lütfen tekrar onaylayın.`,
+        { fiyat: beklenen, kategori: f.kategori, aciklama: f.aciklama });
+    }
     if (calisanAnalizler.has(k.id)) throw hata(409, 'Devam eden bir analiziniz var, lütfen bitmesini bekleyin.');
     if (sinir.analiz.engelli(String(k.id))) throw hata(429, 'Saatlik analiz sınırına ulaştınız, lütfen biraz sonra tekrar deneyin.');
 
     // 1) Krediyi düş + analiz kaydını aç (tek işlemde)
     let analizId;
     islem(db, () => {
-      if (!krediDegistir(k.id, -f.fiyat, 'analiz', `${mac.ev} - ${mac.deplasman}`, `istek:${istekId}`)) {
-        throw hata(402, `Krediniz yetersiz. Bu analiz ${f.fiyat} kredi, bakiyeniz ${q.kullaniciId.get(k.id).kredi} kredi.`, { yetersiz: true });
+      if (sinirsiz) {
+        q.hareketEkle.run(k.id, 0, 'analiz', `Sınırsız üyelik: ${mac.ev} - ${mac.deplasman}`, `istek:${istekId}`, q.kullaniciId.get(k.id).kredi, simdi());
+      } else if (ucretsiz) {
+        if (db.prepare('UPDATE kullanicilar SET ucretsiz_hak = ucretsiz_hak - 1 WHERE id = ? AND ucretsiz_hak > 0').run(k.id).changes !== 1) {
+          throw hata(409, 'Ücretsiz analiz hakkınız bitti. Lütfen tekrar onaylayın.', { fiyat: f.fiyat });
+        }
+        q.hareketEkle.run(k.id, 0, 'analiz', `Ücretsiz analiz: ${mac.ev} - ${mac.deplasman}`, `istek:${istekId}`, q.kullaniciId.get(k.id).kredi, simdi());
+      } else if (!krediDegistir(k.id, -f.fiyat, 'analiz', `${mac.ev} - ${mac.deplasman}`, `istek:${istekId}`)) {
+        throw hata(402, `Ücretsiz analiz hakkınız bitti ve krediniz yetersiz. Bu analiz ${f.fiyat} kredi, bakiyeniz ${q.kullaniciId.get(k.id).kredi} kredi.`, { yetersiz: true });
       }
-      analizId = Number(db.prepare("INSERT INTO analizler (kullanici_id, istek_id, mac_id, ev, deplasman, lig, kategori, fiyat, durum, zaman) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'isleniyor', ?)")
-        .run(k.id, istekId, mac.id, mac.ev, mac.deplasman, mac.lig, f.kategori, f.fiyat, simdi()).lastInsertRowid);
+      analizId = Number(db.prepare("INSERT INTO analizler (kullanici_id, istek_id, mac_id, ev, deplasman, lig, kategori, fiyat, ucretsiz, durum, zaman) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'isleniyor', ?)")
+        .run(k.id, istekId, mac.id, mac.ev, mac.deplasman, mac.lig, f.kategori, beklenen, sinirsiz ? 2 : ucretsiz ? 1 : 0, simdi()).lastInsertRowid);
     });
     sinir.analiz.say(String(k.id));
     calisanAnalizler.add(k.id);
@@ -459,11 +532,16 @@ export function uygulamaOlustur({
       // 2) Yapay zeka
       const { sonuc, kaynak } = await yz.analizEt(mac, JSON.parse(veriMetni), ayar.al('yzSirasi'));
       db.prepare("UPDATE analizler SET durum = 'tamam', sonuc = ?, kaynak = ?, bitis = ? WHERE id = ?").run(JSON.stringify(sonuc), kaynak, simdi(), analizId);
-      return { sonuc, kaynak, fiyat: f.fiyat, kredi: q.kullaniciId.get(k.id).kredi };
+      const son = q.kullaniciId.get(k.id);
+      return { sonuc, kaynak, fiyat: beklenen, ucretsiz, sinirsiz, kredi: son.kredi, ucretsizHak: son.ucretsiz_hak };
     } catch (e) {
       // 3) Hata: kredi iade
       analizIade(analizId, String(e?.message ?? e).slice(0, 200));
-      throw hata(502, `Analiz şu an yapılamadı. ${f.fiyat} kredi hesabınıza iade edildi. Lütfen biraz sonra tekrar deneyin.`, { iade: f.fiyat, kredi: q.kullaniciId.get(k.id).kredi });
+      throw hata(502, sinirsiz
+        ? 'Analiz şu an yapılamadı. Lütfen biraz sonra tekrar deneyin.'
+        : ucretsiz
+        ? 'Analiz şu an yapılamadı. Ücretsiz hakkınız geri verildi. Lütfen biraz sonra tekrar deneyin.'
+        : `Analiz şu an yapılamadı. ${f.fiyat} kredi hesabınıza iade edildi. Lütfen biraz sonra tekrar deneyin.`, { iade: beklenen, kredi: q.kullaniciId.get(k.id).kredi });
     } finally {
       calisanAnalizler.delete(k.id);
     }
@@ -474,7 +552,14 @@ export function uygulamaOlustur({
       const a = db.prepare("SELECT * FROM analizler WHERE id = ? AND durum = 'isleniyor'").get(analizId);
       if (!a) return;
       db.prepare("UPDATE analizler SET durum = 'hata', hata = ?, bitis = ? WHERE id = ?").run(neden, simdi(), analizId);
-      krediDegistir(a.kullanici_id, a.fiyat, 'iade', `İade: ${a.ev} - ${a.deplasman}`, `analiz:${a.id}`);
+      if (a.ucretsiz === 2) {
+        // sınırsız üyelikte iade edilecek bir şey yok
+      } else if (a.ucretsiz === 1) {
+        db.prepare('UPDATE kullanicilar SET ucretsiz_hak = ucretsiz_hak + 1 WHERE id = ?').run(a.kullanici_id);
+        q.hareketEkle.run(a.kullanici_id, 0, 'iade', `Ücretsiz hak iadesi: ${a.ev} - ${a.deplasman}`, `analiz:${a.id}`, q.kullaniciId.get(a.kullanici_id).kredi, simdi());
+      } else {
+        krediDegistir(a.kullanici_id, a.fiyat, 'iade', `İade: ${a.ev} - ${a.deplasman}`, `analiz:${a.id}`);
+      }
     });
   }
 
@@ -590,7 +675,7 @@ export function uygulamaOlustur({
     const ara = metinAl(url.searchParams.get('ara') ?? '', 'Arama', { maks: 100 }).toLowerCase();
     const sayfa = Math.max(0, Math.min(10_000, Number.parseInt(url.searchParams.get('sayfa') ?? '0', 10) || 0));
     const desen = `%${ara.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const uyeler = db.prepare(`SELECT id, eposta, dogrulandi, kredi, engelli, olusturma, son_giris,
+    const uyeler = db.prepare(`SELECT id, eposta, dogrulandi, kredi, ucretsiz_hak, sinirsiz, engelli, olusturma, son_giris,
         (SELECT COUNT(*) FROM analizler a WHERE a.kullanici_id = k.id AND a.durum = 'tamam') AS analiz_sayisi
       FROM kullanicilar k WHERE eposta LIKE ? ESCAPE '\\' ORDER BY id DESC LIMIT 50 OFFSET ?`).all(desen, sayfa * 50);
     return { uyeler, sayfa };
@@ -599,7 +684,7 @@ export function uygulamaOlustur({
   async function yonetimUye(req, _g, _res, _url, p) {
     yoneticiGerekli(req);
     const id = idAl(p[1]);
-    const k = db.prepare('SELECT id, eposta, dogrulandi, kredi, engelli, olusturma, son_giris FROM kullanicilar WHERE id = ?').get(id);
+    const k = db.prepare('SELECT id, eposta, dogrulandi, kredi, ucretsiz_hak, sinirsiz, engelli, olusturma, son_giris FROM kullanicilar WHERE id = ?').get(id);
     if (!k) throw hata(404, 'Üye bulunamadı.');
     return {
       uye: k,
@@ -637,13 +722,24 @@ export function uygulamaOlustur({
     return { tamam: true };
   }
 
+  async function yonetimSinirsiz(req, g, _res, _url, p) {
+    const y = yoneticiGerekli(req);
+    const id = idAl(p[1]);
+    if (typeof g.sinirsiz !== 'boolean') throw hata(400, 'sinirsiz true/false olmalı.');
+    islem(db, () => {
+      if (db.prepare('UPDATE kullanicilar SET sinirsiz = ? WHERE id = ?').run(g.sinirsiz ? 1 : 0, id).changes !== 1) throw hata(404, 'Üye bulunamadı.');
+      q.denetimEkle.run(y.id, g.sinirsiz ? 'sinirsiz_acildi' : 'sinirsiz_kapatildi', JSON.stringify({ uye: id }), istemciIp(req), simdi());
+    });
+    return { tamam: true };
+  }
+
   async function yonetimOdemeler(req, _g, _res, url) {
     yoneticiGerekli(req);
     const durum = url.searchParams.get('durum') ?? 'bekliyor';
     if (!['bekliyor', 'onaylandi', 'reddedildi', 'iptal', 'hepsi'].includes(durum)) throw hata(400, 'Geçersiz durum.');
     const ara = metinAl(url.searchParams.get('ara') ?? '', 'Arama', { maks: 100 }).toUpperCase();
     const desen = `%${ara.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
-    const odemeler = db.prepare(`SELECT o.id, o.kod, o.tutar_tl, o.kredi, o.durum, o.olusturma, o.karar_zamani, o.yonetici_notu, k.eposta, k.id AS kullanici_id
+    const odemeler = db.prepare(`SELECT o.id, o.kod, o.tutar_tl, o.kredi, o.durum, o.olusturma, o.karar_zamani, o.yonetici_notu, o.dekont_sayisi, k.eposta, k.id AS kullanici_id
       FROM odemeler o JOIN kullanicilar k ON k.id = o.kullanici_id
       WHERE (? = 'hepsi' OR o.durum = ?) AND (o.kod LIKE ? ESCAPE '\\' OR UPPER(k.eposta) LIKE ? ESCAPE '\\')
       ORDER BY o.id DESC LIMIT 200`).all(durum, durum, desen, desen);
@@ -667,6 +763,29 @@ export function uygulamaOlustur({
       sonuc = { tamam: true, durum: onay ? 'onaylandi' : 'reddedildi' };
     });
     return sonuc;
+  }
+
+  async function yonetimDekontlar(req, _g, _res, _url, p) {
+    yoneticiGerekli(req);
+    return { dekontlar: db.prepare('SELECT id, tur, boyut, zaman FROM dekontlar WHERE odeme_id = ? ORDER BY id').all(idAl(p[1])) };
+  }
+
+  /** Dekont dosyasını olduğu gibi gönderir (sadece yönetici; tarayıcıda çalıştırılamaz şekilde). */
+  async function yonetimDekont(req, _g, res, _url, p) {
+    const y = yoneticiGerekli(req);
+    const d = db.prepare('SELECT d.*, o.kod FROM dekontlar d JOIN odemeler o ON o.id = d.odeme_id WHERE d.id = ?').get(idAl(p[1]));
+    if (!d) throw hata(404, 'Dekont bulunamadı.');
+    denetim(y, 'dekont_goruntulendi', { dekont: d.id, kod: d.kod }, req);
+    res.writeHead(200, {
+      ...GUVENLIK_BASLIKLARI,
+      'Content-Type': d.tur,
+      'Content-Length': d.boyut,
+      'Cache-Control': 'no-store',
+      'Content-Disposition': 'inline',
+      'Content-Security-Policy': "default-src 'none'; img-src 'self' data: blob:; style-src 'unsafe-inline'; sandbox",
+    });
+    res.end(Buffer.from(d.veri));
+    return HAM_CEVAP;
   }
 
   async function yonetimAyarlar(req) {
@@ -714,6 +833,7 @@ export function uygulamaOlustur({
     ['GET', /^\/api\/odemelerim$/, odemelerim],
     ['POST', /^\/api\/odeme\/iptal$/, odemeIptal],
     ['GET', /^\/api\/hareketlerim$/, hareketlerim],
+    ['POST', /^\/api\/odeme\/dekont$/, dekontYukle],
     ['POST', /^\/api\/analiz\/fiyat$/, analizFiyat],
     ['POST', /^\/api\/analiz$/, analiz],
     ['POST', /^\/api\/yonetim\/giris$/, yonetimGiris],
@@ -726,8 +846,11 @@ export function uygulamaOlustur({
     ['GET', /^\/api\/yonetim\/uye\/(\d{1,12})$/, yonetimUye],
     ['POST', /^\/api\/yonetim\/uye\/(\d{1,12})\/kredi$/, yonetimKredi],
     ['POST', /^\/api\/yonetim\/uye\/(\d{1,12})\/engel$/, yonetimEngel],
+    ['POST', /^\/api\/yonetim\/uye\/(\d{1,12})\/sinirsiz$/, yonetimSinirsiz],
     ['GET', /^\/api\/yonetim\/odemeler$/, yonetimOdemeler],
     ['POST', /^\/api\/yonetim\/odeme\/(\d{1,12})\/(onay|red)$/, yonetimOdemeKarar],
+    ['GET', /^\/api\/yonetim\/odeme\/(\d{1,12})\/dekontlar$/, yonetimDekontlar],
+    ['GET', /^\/api\/yonetim\/dekont\/(\d{1,12})$/, yonetimDekont],
     ['GET', /^\/api\/yonetim\/ayarlar$/, yonetimAyarlar],
     ['POST', /^\/api\/yonetim\/ayarlar$/, yonetimAyarla],
     ['GET', /^\/api\/yonetim\/analizler$/, yonetimAnalizler],
@@ -786,8 +909,9 @@ export function uygulamaOlustur({
         if (!p) continue;
         yolVar = true;
         if (req.method !== yontem) continue;
-        const g = req.method === 'POST' ? await govdeOku(req) : {};
+        const g = req.method === 'POST' ? await govdeOku(req, url.pathname === '/api/odeme/dekont' ? MAKS_DEKONT_GOVDE : MAKS_GOVDE) : {};
         const sonuc = await fn(req, g, res, url, p);
+        if (sonuc === HAM_CEVAP) return undefined;
         return gonder(res, 200, sonuc);
       }
       return yolVar ? gonder(res, 405, { hata: 'Yönteme izin verilmiyor.' }) : gonder(res, 404, { hata: 'Bulunamadı.' });

@@ -187,13 +187,75 @@ const MAC = { id: '401', ev: 'Galatasaray', deplasman: 'Fenerbahce', ligSlug: 't
 
 test('fiyat: derbi, Şampiyonlar Ligi, final 15; normal 10', async () => {
   const token = (await istek('/api/giris', { govde: { eposta: 'uye1@ornek.com', parola: 'Parola123' } })).v.token;
-  const f = async (m) => (await istek('/api/analiz/fiyat', { govde: { mac: { ...MAC, ...m } }, token })).v.fiyat;
+  const f = async (m) => (await istek('/api/analiz/fiyat', { govde: { mac: { ...MAC, ...m } }, token })).v.normalFiyat;
   assert.equal(await f({}), 15);
   assert.equal(await f({ deplasman: 'Kasımpaşa' }), 10);
   assert.equal(await f({ ev: 'Arsenal', deplasman: 'Inter', ligSlug: 'uefa.champions' }), 15);
   assert.equal(await f({ ev: 'Arsenal', deplasman: 'Chelsea', ligSlug: 'eng.fa', asama: 'Final' }), 15);
   assert.equal(await f({ ev: 'Arsenal', deplasman: 'Chelsea', ligSlug: 'eng.fa', asama: 'Semifinal' }), 10);
   assert.equal(await f({ ev: 'Beşiktaş JK', deplasman: 'Trabzonspor' }), 15);
+});
+
+test('yeni üyeye 2 ücretsiz analiz: hata olursa hak geri verilir, bitince kredi istenir', async () => {
+  const token = await uyeOl('bedava@ornek.com', 'Parola123', '10.0.0.9');
+  const ben = (await istek('/api/ben', { token })).v.kullanici;
+  assert.equal(ben.ucretsizHak, 2); assert.equal(ben.kredi, 0);
+  const fiyat = (await istek('/api/analiz/fiyat', { govde: { mac: MAC }, token })).v;
+  assert.equal(fiyat.fiyat, 0); assert.equal(fiyat.ucretsiz, true); assert.equal(fiyat.kalanUcretsiz, 2); assert.equal(fiyat.normalFiyat, 15);
+  // ücretli fiyatla gelirse reddedilir
+  assert.equal((await istek('/api/analiz', { govde: { istekId: 'bedava-001', mac: MAC, veri: {}, fiyat: 15 }, token })).durum, 409);
+  assert.equal((await istek('/api/analiz', { govde: { istekId: 'bedava-001', mac: MAC, veri: {}, fiyat: 0 }, token })).v.ucretsizHak, 1);
+  yzDavranis = 'hata';
+  const h = await istek('/api/analiz', { govde: { istekId: 'bedava-002', mac: MAC, veri: {}, fiyat: 0 }, token });
+  yzDavranis = 'iyi';
+  assert.equal(h.durum, 502);
+  assert.equal((await istek('/api/ben', { token })).v.kullanici.ucretsizHak, 1, 'hata olunca hak geri gelmeli');
+  assert.equal((await istek('/api/analiz', { govde: { istekId: 'bedava-003', mac: MAC, veri: {}, fiyat: 0 }, token })).durum, 200);
+  const son = await istek('/api/analiz/fiyat', { govde: { mac: MAC }, token });
+  assert.equal(son.v.ucretsiz, false); assert.equal(son.v.fiyat, 15); assert.equal(son.v.yeterli, false);
+  const r = await istek('/api/analiz', { govde: { istekId: 'bedava-004', mac: MAC, veri: {}, fiyat: 15 }, token });
+  assert.equal(r.durum, 402); assert.equal(r.v.yetersiz, true);
+  // Testin geri kalanı ücretli akışı denediği için eski üyelerin ücretsiz hakları sıfırlanır
+  db.exec("UPDATE kullanicilar SET ucretsiz_hak = 0");
+});
+
+test('sınırsız kredi: yönetici açınca kredi düşmeden analiz, kapatınca normale döner', async () => {
+  const token = (await istek('/api/giris', { govde: { eposta: 'bedava@ornek.com', parola: 'Parola123' } })).v.token;
+  const id = db.prepare('SELECT id FROM kullanicilar WHERE eposta = ?').get('bedava@ornek.com').id;
+  assert.equal((await istek(`/api/yonetim/uye/${id}/sinirsiz`, { govde: { sinirsiz: true } })).durum, 403, 'oturumsuz açılamaz');
+  assert.equal((await yonetim(`uye/${id}/sinirsiz`, { sinirsiz: true })).durum, 200);
+  const f = (await istek('/api/analiz/fiyat', { govde: { mac: MAC }, token })).v;
+  assert.equal(f.sinirsiz, true); assert.equal(f.fiyat, 0);
+  for (let i = 0; i < 3; i++) {
+    const r = await istek('/api/analiz', { govde: { istekId: `sinirsiz-0${i}`, mac: MAC, veri: {}, fiyat: 0 }, token });
+    assert.equal(r.durum, 200); assert.equal(r.v.kredi, 0);
+  }
+  assert.equal((await yonetim(`uye/${id}/sinirsiz`, { sinirsiz: false })).durum, 200);
+  assert.equal((await istek('/api/analiz/fiyat', { govde: { mac: MAC }, token })).v.fiyat, 15);
+});
+
+test('dekont: sahibi yükler, türü denetlenir, yöneticiye ekli e-posta gider, panelde görünür', async () => {
+  const token = (await istek('/api/giris', { govde: { eposta: 'bedava@ornek.com', parola: 'Parola123' } })).v.token;
+  const o = (await istek('/api/odeme', { govde: { paketId: 'p100' }, token })).v.odeme;
+  const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
+  assert.equal((await istek('/api/odeme/dekont', { govde: { id: o.id, veri: Buffer.from('<script>alert(1)</script>'.repeat(10)).toString('base64') }, token })).durum, 415);
+  const baska = (await istek('/api/giris', { govde: { eposta: 'uye1@ornek.com', parola: 'Parola123' } })).v.token;
+  assert.equal((await istek('/api/odeme/dekont', { govde: { id: o.id, veri: png.toString('base64') }, token: baska })).durum, 404, 'başkasının ödemesine yüklenemez');
+  const once = gelenKutusu.length;
+  const r = await istek('/api/odeme/dekont', { govde: { id: o.id, veri: png.toString('base64') }, token });
+  assert.equal(r.durum, 200, JSON.stringify(r.v)); assert.equal(r.v.eposta, true);
+  const m = gelenKutusu[gelenKutusu.length - 1];
+  assert.equal(gelenKutusu.length, once + 1); assert.equal(m.kime, YONETICI); assert.equal(m.ekler[0].tur, 'image/png');
+  assert.match(m.metin, new RegExp(o.kod));
+  const liste = await yonetim(`odeme/${o.id}/dekontlar`);
+  assert.equal(liste.v.dekontlar.length, 1);
+  const dosya = await fetch(`${adres}/api/yonetim/dekont/${liste.v.dekontlar[0].id}`, { headers: { Cookie: yonetimCerez, ...Y } });
+  assert.equal(dosya.status, 200); assert.equal(dosya.headers.get('content-type'), 'image/png');
+  assert.match(dosya.headers.get('content-security-policy'), /sandbox/);
+  assert.ok(Buffer.from(await dosya.arrayBuffer()).equals(png));
+  assert.equal((await fetch(`${adres}/api/yonetim/dekont/${liste.v.dekontlar[0].id}`, { headers: Y })).status, 401);
+  for (let i = 0; i < 2; i++) await istek('/api/odeme/dekont', { govde: { id: o.id, veri: png.toString('base64') }, token });
+  assert.equal((await istek('/api/odeme/dekont', { govde: { id: o.id, veri: png.toString('base64') }, token })).durum, 409, 'en fazla 3 dekont');
 });
 
 test('analiz: kredi düşer; aynı istek ikinci kez ücretlenmez; hata olursa iade', async () => {

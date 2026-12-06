@@ -117,7 +117,10 @@
   async function odemeYukle() {
     const durum = $('odemeDurum').value;
     const v = await api(`odemeler?durum=${encodeURIComponent(durum)}&ara=${encodeURIComponent($('odemeAra').value.trim())}`);
-    tablo('odemeTablo', ['Tarih', 'Açıklama kodu', 'Üye', 'Tutar', 'Kredi', 'Durum', 'İşlem'], v.odemeler.map((o) => {
+    tablo('odemeTablo', ['Tarih', 'Açıklama kodu', 'Üye', 'Tutar', 'Kredi', 'Dekont', 'Durum', 'İşlem'], v.odemeler.map((o) => {
+      const dekontHucre = el('td');
+      if (o.dekont_sayisi > 0) dekontHucre.append(el('button', { sinif: 'ikincil', tikla: () => dene(() => dekontAc(o)) }, `Gör (${o.dekont_sayisi})`));
+      else dekontHucre.append('Yok');
       const islemler = el('td');
       if (o.durum === 'bekliyor') {
         islemler.append(
@@ -126,9 +129,25 @@
         );
       } else islemler.append(o.yonetici_notu || '');
       return el('tr', {}, el('td', {}, tarih(o.olusturma)), el('td', {}, el('span', { sinif: 'kod' }, o.kod)), el('td', {}, o.eposta),
-        el('td', {}, `${o.tutar_tl} TL`), el('td', {}, o.kredi), el('td', { sinif: `durum-${o.durum}` }, DURUM[o.durum] || o.durum), islemler);
+        el('td', {}, `${o.tutar_tl} TL`), el('td', {}, o.kredi), dekontHucre, el('td', { sinif: `durum-${o.durum}` }, DURUM[o.durum] || o.durum), islemler);
     }));
   }
+  /** Dekontları yeni sekmede açar (dosya, yönetici oturumuyla indirilir). */
+  async function dekontAc(o) {
+    const { dekontlar } = await api(`odeme/${o.id}/dekontlar`);
+    for (const d of dekontlar) {
+      const r = await fetch(`/api/yonetim/dekont/${d.id}`, { credentials: 'same-origin', headers: { 'X-Yonetim': '1' } });
+      if (!r.ok) throw new Error('Dekont açılamadı.');
+      const url = URL.createObjectURL(await r.blob());
+      const pencere = window.open(url, '_blank');
+      if (!pencere) {
+        const a = el('a', { href: url, download: `dekont-${o.kod}-${d.id}` });
+        document.body.append(a); a.click(); a.remove();
+      }
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    }
+  }
+
   function odemeKarar(o, onay) {
     dene(async () => {
       let not = '';
@@ -151,8 +170,8 @@
   async function uyeYukle() {
     $('uyeDetay').classList.add('gizli');
     const v = await api(`uyeler?ara=${encodeURIComponent($('uyeAra').value.trim())}`);
-    tablo('uyeTablo', ['E-posta', 'Doğrulandı', 'Kredi', 'Analiz', 'Kayıt', 'Son giriş', 'Durum'], v.uyeler.map((u) => {
-      const tr = el('tr', { sinif: 'tikla' }, el('td', {}, u.eposta), el('td', {}, u.dogrulandi ? 'Evet' : 'Hayır'), el('td', {}, u.kredi),
+    tablo('uyeTablo', ['E-posta', 'Doğrulandı', 'Kredi', 'Ücretsiz hak', 'Analiz', 'Kayıt', 'Son giriş', 'Durum'], v.uyeler.map((u) => {
+      const tr = el('tr', { sinif: 'tikla' }, el('td', {}, u.eposta), el('td', {}, u.dogrulandi ? 'Evet' : 'Hayır'), el('td', {}, u.sinirsiz ? 'Sınırsız' : u.kredi), el('td', {}, u.ucretsiz_hak),
         el('td', {}, u.analiz_sayisi), el('td', {}, tarih(u.olusturma)), el('td', {}, tarih(u.son_giris)), el('td', {}, u.engelli ? 'Askıda' : 'Aktif'));
       tr.addEventListener('click', () => dene(() => uyeDetay(u.id)));
       return tr;
@@ -168,7 +187,7 @@
     const miktar = el('input', { type: 'number', placeholder: 'Örn. 20 veya -10' });
     const aciklama = el('input', { maxlength: '120', placeholder: 'Neden (zorunlu)' });
     d.append(
-      el('h3', {}, `${u.eposta} · ${u.kredi} kredi`),
+      el('h3', {}, `${u.eposta} · ${u.sinirsiz ? 'Sınırsız kredi' : `${u.kredi} kredi`} · ${u.ucretsiz_hak} ücretsiz hak`),
       el('p', { sinif: 'kucuk' }, `Kayıt: ${tarih(u.olusturma)} · Son giriş: ${tarih(u.son_giris)} · ${u.dogrulandi ? 'E-posta doğrulandı' : 'E-posta doğrulanmadı'}`),
       el('div', { sinif: 'satir' },
         el('label', {}, 'Kredi ekle / düş', miktar),
@@ -180,6 +199,11 @@
           await api(`uye/${id}/kredi`, { miktar: m, aciklama: aciklama.value });
           mesaj('Kredi güncellendi.'); await uyeDetay(id);
         }) }, 'Uygula'),
+        el('button', { sinif: u.sinirsiz ? 'kirmizi' : 'yesil', tikla: () => dene(async () => {
+          if (!confirm(u.sinirsiz ? 'Sınırsız kredi kapatılsın mı? Üye normal kredisiyle devam eder.' : `${u.eposta} için sınırsız kredi açılsın mı? Kredi düşmeden istediği kadar analiz yapabilir.`)) return;
+          await api(`uye/${id}/sinirsiz`, { sinirsiz: !u.sinirsiz });
+          mesaj(u.sinirsiz ? 'Sınırsız kredi kapatıldı.' : 'Sınırsız kredi açıldı.'); await uyeDetay(id);
+        }) }, u.sinirsiz ? 'Sınırsız krediyi kapat' : 'Sınırsız kredi ver'),
         el('button', { sinif: u.engelli ? 'yesil' : 'kirmizi', tikla: () => dene(async () => {
           if (!confirm(u.engelli ? 'Hesap yeniden açılsın mı?' : 'Hesap askıya alınsın mı? Tüm cihazlardan çıkış yapılır.')) return;
           await api(`uye/${id}/engel`, { engelli: !u.engelli });
@@ -204,7 +228,7 @@
 
   async function ayarYukle() {
     const { ayarlar: a, yzHazir } = await api('ayarlar');
-    $('fNormal').value = a.fiyatNormal; $('fOzel').value = a.fiyatOzel;
+    $('fNormal').value = a.fiyatNormal; $('fOzel').value = a.fiyatOzel; $('fUcretsiz').value = a.ucretsizAnaliz;
     $('paketler').value = a.paketler.map((p) => `${p.tutar}=${p.kredi}`).join('\n');
     $('iban').value = a.iban; $('ibanAd').value = a.ibanAd; $('banka').value = a.banka;
     $('derbi').value = a.derbiTakimlari.join('\n');
@@ -216,6 +240,7 @@
   const satirlar = (id) => $(id).value.split('\n').map((s) => s.trim()).filter(Boolean);
   $('fiyatKaydet').addEventListener('click', () => dene(async () => {
     await ayarla('fiyatNormal', Number($('fNormal').value)); await ayarla('fiyatOzel', Number($('fOzel').value));
+    await ayarla('ucretsizAnaliz', Number($('fUcretsiz').value));
     mesaj('Fiyatlar kaydedildi.');
   }));
   $('paketKaydet').addEventListener('click', () => dene(async () => {

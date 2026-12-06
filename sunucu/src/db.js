@@ -111,6 +111,22 @@ const SEMALAR = [
   CREATE TRIGGER denetim_degismez BEFORE UPDATE ON denetim BEGIN SELECT RAISE(ABORT, 'işlem kaydı değiştirilemez'); END;
   CREATE TRIGGER denetim_silinmez BEFORE DELETE ON denetim BEGIN SELECT RAISE(ABORT, 'işlem kaydı silinemez'); END;
   `,
+  // --- Sürüm 2: ücretsiz analiz hakkı ve havale dekontları ---
+  `
+  ALTER TABLE kullanicilar ADD COLUMN ucretsiz_hak INTEGER NOT NULL DEFAULT 0 CHECK (ucretsiz_hak >= 0);
+  ALTER TABLE kullanicilar ADD COLUMN sinirsiz INTEGER NOT NULL DEFAULT 0;
+  ALTER TABLE analizler ADD COLUMN ucretsiz INTEGER NOT NULL DEFAULT 0;  -- 0 kredi, 1 ücretsiz hak, 2 sınırsız üyelik
+  ALTER TABLE odemeler ADD COLUMN dekont_sayisi INTEGER NOT NULL DEFAULT 0;
+  CREATE TABLE dekontlar (
+    id INTEGER PRIMARY KEY,
+    odeme_id INTEGER NOT NULL REFERENCES odemeler(id) ON DELETE CASCADE,
+    tur TEXT NOT NULL CHECK (tur IN ('image/jpeg','image/png','application/pdf')),
+    veri BLOB NOT NULL,
+    boyut INTEGER NOT NULL,
+    zaman INTEGER NOT NULL
+  );
+  CREATE INDEX dekontlar_odeme ON dekontlar(odeme_id);
+  `,
 ];
 
 export function dbAc(yol = ':memory:') {

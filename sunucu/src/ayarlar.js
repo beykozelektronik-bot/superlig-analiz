@@ -5,6 +5,7 @@ import { SAGLAYICI_ADLARI } from './yz.js';
 
 export const VARSAYILAN = Object.freeze({
   fiyatNormal: 10,
+  ucretsizAnaliz: 2,
   fiyatOzel: 15,
   paketler: [
     { id: 'p100', tutar: 100, kredi: 110 },
@@ -24,6 +25,9 @@ const metinListesi = (v, maks, uzunluk) => Array.isArray(v) && v.length <= maks 
 /** Panelden gelen değeri doğrular; hatalıysa Türkçe mesajla Error fırlatır. */
 export function ayarDogrula(anahtar, deger) {
   switch (anahtar) {
+    case 'ucretsizAnaliz':
+      if (!TAMSAYI(deger, 0, 20)) throw new Error('Ücretsiz analiz sayısı 0 ile 20 arasında olmalı.');
+      return deger;
     case 'fiyatNormal': case 'fiyatOzel':
       if (!TAMSAYI(deger, 1, 10_000)) throw new Error('Fiyat 1 ile 10000 arasında tam sayı olmalı.');
       return deger;
