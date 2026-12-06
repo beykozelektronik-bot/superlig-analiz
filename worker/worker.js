@@ -5,33 +5,33 @@ Sana verilen istatistiksel maç verilerini (son maçlar, form durumu, aralarınd
 JSON Şeması:
 {
   "macSonucu": {
-    "ev": 45,
-    "beraberlik": 30,
-    "deplasman": 25
+    "ev": "<0-100 tam sayı>",
+    "beraberlik": "<0-100 tam sayı>",
+    "deplasman": "<0-100 tam sayı>"
   },
   "ilkYari": {
-    "ev": 40,
-    "beraberlik": 40,
-    "deplasman": 20
+    "ev": "<0-100 tam sayı>",
+    "beraberlik": "<0-100 tam sayı>",
+    "deplasman": "<0-100 tam sayı>"
   },
   "ikinciYari": {
-    "ev": 50,
-    "beraberlik": 25,
-    "deplasman": 25
+    "ev": "<0-100 tam sayı>",
+    "beraberlik": "<0-100 tam sayı>",
+    "deplasman": "<0-100 tam sayı>"
   },
   "toplamGol": {
-    "ust15": 75,
-    "ust25": 55,
-    "ust35": 30
+    "ust15": "<0-100 tam sayı>",
+    "ust25": "<0-100 tam sayı>",
+    "ust35": "<0-100 tam sayı>"
   },
-  "skorTahmini": "2-1",
-  "kgVar": 60,
-  "korner": "8-11",
-  "tac": "38-46",
-  "faul": "22-28",
-  "yorum": "Ev sahibi takımın iç saha performansı ve son maçlardaki hücum gücü dikkate alınmıştır.",
-  "guven": "Yüksek",
-  "veriNotu": "Taç istatistiği kaynakta bulunmadığından genel lig ortalamalarına göre tahmin edilmiştir."
+  "skorTahmini": "<ev>-<dep>",
+  "kgVar": "<0-100 tam sayı>",
+  "korner": "<alt>-<üst>",
+  "tac": "<alt>-<üst>",
+  "faul": "<alt>-<üst>",
+  "yorum": "<kısa açıklama>",
+  "guven": "<Düşük | Orta | Yüksek>",
+  "veriNotu": "<kısa açıklama>"
 }
 
 Kurallar:
@@ -42,6 +42,10 @@ Kurallar:
 5. Veri setinde bulunmayan alanlar (örneğin taç sayıları, detaylı sakat/cezalı listesi) için tahmin genel istatistiklere dayanarak yapılmalı ve bu durum 'veriNotu' alanında belirtilmelidir.
 6. Kesinlikle oyuncu adı veya sakatlık bilgisi UYDURMA.
 7. Tüm metin alanları Türkçe olmalıdır.
+8. Veride 'bahisOranlari' varsa (amerikan oran biçimi, örn. +150, -120) olasılıkları önce bunlardan çıkar ve ciddi bir gerekçe olmadan bunlardan çok uzaklaşma.
+9. Veride 'ilk11' yoksa kadroların açıklanmadığını veriNotu'nda belirt.
+10. Kesinlikle örnek ya da sabit sayı kopyalama, her maç için hesapla.
+11. puanDurumu ve son5 alanlarını kullan.
 `;
 
 export default {
