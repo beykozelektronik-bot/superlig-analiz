@@ -38,7 +38,12 @@ jobs:
         env: { ANDROID_DEBUG_KEYSTORE: "${{ secrets.ANDROID_DEBUG_KEYSTORE }}" }
         run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE" ]; then
-            mkdir -p ~/.android && printf %s "$ANDROID_DEBUG_KEYSTORE" | tr -d ' \r\n\t' | base64 -d > ~/.android/debug.keystore && keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey >/dev/null && echo "Sabit imza kullaniliyor"
+            mkdir -p ~/.android
+            T=$(printf %s "$ANDROID_DEBUG_KEYSTORE" | tr -d ' \r\n\t')
+            printf %s "$T" | base64 -d > ~/.android/debug.keystore 2>b64.txt || { echo "::error::Anahtar cozulemedi (uzunluk ${#T}, beklenen 3608): $(cat b64.txt)"; exit 1; }
+            keytool -list -keystore ~/.android/debug.keystore -storepass android > kt.txt 2>&1 || { echo "::error::Anahtar okunamadi (uzunluk ${#T}, boyut $(stat -c %s ~/.android/debug.keystore)): $(head -c 400 kt.txt | tr '\n' ' ')"; exit 1; }
+            grep -qi androiddebugkey kt.txt || { echo "::error::androiddebugkey bulunamadi: $(head -c 400 kt.txt | tr '\n' ' ')"; exit 1; }
+            echo "Sabit imza kullaniliyor"
           else
             echo "::warning::ANDROID_DEBUG_KEYSTORE tanimli degil; APK her derlemede farkli imzalanir, uygulama ici guncelleme kurulamaz."
           fi
