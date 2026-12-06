@@ -69,7 +69,7 @@ void main() {
     // Örnek sunucu cevapları (ekran görüntüleri için; gerçek sunucuya gidilmez)
     SunucuApi.instance.istemci = MockClient((r) async {
       final cevaplar = <String, Object>{
-        '/api/ben': {'kullanici': {'eposta': 'ornek@ornek.com', 'kredi': 95, 'dogrulandi': true}},
+        '/api/ben': {'kullanici': {'eposta': 'ornek@ornek.com', 'kredi': 95, 'dogrulandi': true, 'ucretsizHak': 2}},
         '/api/paketler': {
           'paketler': [
             {'id': 'p100', 'tutar': 100, 'kredi': 110},
@@ -80,7 +80,7 @@ void main() {
         },
         '/api/odemelerim': {
           'odemeler': [
-            {'id': 2, 'kod': 'AMA-ORNEK2', 'tutar': 250, 'kredi': 300, 'durum': 'bekliyor', 'olusturma': 0},
+            {'id': 2, 'kod': 'AMA-ORNEK2', 'tutar': 250, 'kredi': 300, 'durum': 'bekliyor', 'olusturma': 0, 'dekont_sayisi': 0},
             {'id': 1, 'kod': 'AMA-ORNEK1', 'tutar': 100, 'kredi': 110, 'durum': 'onaylandi', 'olusturma': 0},
           ],
           'iban': 'TR000000000000000000000000',

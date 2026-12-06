@@ -65,24 +65,34 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           _isLoading = false;
           _missingKey = true;
           _errorMessage =
-              'Bu analiz ${fiyat.fiyat} kredi (${fiyat.aciklama}).\nBakiyeniz ${fiyat.kredi} kredi. Kredi yükleyip tekrar deneyin.';
+              'Ücretsiz analiz hakkınız bitti.\nBu analiz ${fiyat.fiyat} kredi (${fiyat.aciklama}), bakiyeniz ${fiyat.kredi} kredi.';
         });
+        // Doğrudan ödeme sayfasına geçilir
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+          builder: (_) => const CreditsScreen(
+            mesaj: 'Ücretsiz analiz hakkınız bitti. Analize devam etmek için aşağıdan bir paket seçip havale yapın ve dekontu yükleyin.',
+          ),
+        ));
         return;
       }
+      final ucretYazi = fiyat.sinirsiz
+          ? 'Sınırsız üyeliğiniz var, bu analiz için kredi düşülmez.'
+          : fiyat.ucretsiz
+              ? 'Bu analiz ücretsiz hakkınızdan karşılanacak (kalan ${fiyat.kalanUcretsiz} ücretsiz analiz).'
+              : '${fiyat.aciklama}: ${fiyat.fiyat} kredi\nBakiyeniz: ${fiyat.kredi} kredi\n\n'
+                  'Onaylarsanız ${fiyat.fiyat} kredi düşülür. Analiz yapılamazsa kredi otomatik iade edilir.';
       final onay = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (c) => AlertDialog(
-          title: const Text('Analiz ücreti'),
-          content: Text(
-            '${match.home.name} - ${match.away.name}\n\n'
-            '${fiyat.aciklama}: ${fiyat.fiyat} kredi\n'
-            'Bakiyeniz: ${fiyat.kredi} kredi\n\n'
-            'Onaylarsanız ${fiyat.fiyat} kredi düşülür. Analiz yapılamazsa kredi otomatik iade edilir.',
-          ),
+          title: Text(fiyat.ucretsiz ? 'Ücretsiz analiz' : 'Analiz ücreti'),
+          content: Text('${match.home.name} - ${match.away.name}\n\n$ucretYazi'),
           actions: [
             TextButton(onPressed: () => Navigator.pop(c, false), child: const Text('Vazgeç')),
-            FilledButton(onPressed: () => Navigator.pop(c, true), child: Text('Onayla (${fiyat.fiyat} kredi)')),
+            FilledButton(
+              onPressed: () => Navigator.pop(c, true),
+              child: Text(fiyat.ucretsiz ? 'Analizi başlat' : 'Onayla (${fiyat.fiyat} kredi)'),
+            ),
           ],
         ),
       );
@@ -213,7 +223,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
             ),
             const SizedBox(height: 16),
             Text(
-              'Krediniz yetersiz',
+              'Kredi gerekli',
               style: Theme.of(context).textTheme.titleLarge,
             ),
             const SizedBox(height: 8),

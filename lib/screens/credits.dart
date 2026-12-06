@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../api/sunucu.dart';
@@ -7,7 +8,9 @@ import 'auth.dart';
 
 /// Kredi bakiyesi, havale ile kredi yükleme ve ödeme geçmişi.
 class CreditsScreen extends StatefulWidget {
-  const CreditsScreen({super.key});
+  /// Üstte gösterilecek bilgi (ör. "Ücretsiz analiz hakkınız bitti").
+  final String? mesaj;
+  const CreditsScreen({super.key, this.mesaj});
 
   @override
   State<CreditsScreen> createState() => _CreditsScreenState();
@@ -133,15 +136,55 @@ class _CreditsScreenState extends State<CreditsScreen> {
               _kopyaSatir('Açıklama kodu', o.kod, vurgu: true),
               const SizedBox(height: 8),
               const Text(
-                'Havale açıklamasına SADECE bu kodu yazın. Ödemeniz kontrol edilip onaylandığında kredi hesabınıza eklenir.',
+                'Havale açıklamasına SADECE bu kodu yazın. Havaleyi yaptıktan sonra dekontun fotoğrafını veya PDF\'ini yükleyin. '
+                'Ödemeniz kontrol edilip onaylandığında kredi hesabınıza eklenir.',
                 style: TextStyle(color: kAccent, fontWeight: FontWeight.w600),
               ),
             ],
           ),
         ),
-        actions: [FilledButton(onPressed: () => Navigator.pop(c), child: const Text('Tamam'))],
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(c), child: const Text('Sonra yüklerim')),
+          FilledButton.icon(
+            onPressed: () {
+              Navigator.pop(c);
+              _dekontYukle(o);
+            },
+            icon: const Icon(Icons.upload_file),
+            label: const Text('Dekont yükle'),
+          ),
+        ],
       ),
     );
+  }
+
+  bool _yukluyor = false;
+
+  /// Dekont fotoğrafı veya PDF seçtirip sunucuya yükler.
+  Future<void> _dekontYukle(Odeme o) async {
+    if (_yukluyor) return;
+    final mesajci = ScaffoldMessenger.of(context);
+    try {
+      final secim = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: const ['jpg', 'jpeg', 'png', 'pdf'],
+        withData: true,
+      );
+      final dosya = secim?.files.single;
+      final veri = dosya?.bytes;
+      if (veri == null) return;
+      setState(() => _yukluyor = true);
+      final m = await SunucuApi.instance.dekontYukle(o.id, veri);
+      mesajci.showSnackBar(SnackBar(content: Text(m), duration: const Duration(seconds: 5)));
+      _yukle();
+    } on SunucuHata catch (e) {
+      if (e.oturumYok && mounted) return _girise();
+      mesajci.showSnackBar(SnackBar(content: Text(e.mesaj)));
+    } catch (_) {
+      mesajci.showSnackBar(const SnackBar(content: Text('Dosya seçilemedi, lütfen tekrar deneyin.')));
+    } finally {
+      if (mounted) setState(() => _yukluyor = false);
+    }
   }
 
   String _ibanBicim(String iban) => iban.replaceAllMapped(RegExp(r'.{4}'), (m) => '${m.group(0)} ').trim();
@@ -212,14 +255,33 @@ class _CreditsScreenState extends State<CreditsScreen> {
       child: ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          if (widget.mesaj != null) ...[
+            Card(
+              color: kBrand,
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Row(children: [
+                  const Icon(Icons.info_outline, color: kAccent),
+                  const SizedBox(width: 10),
+                  Expanded(child: Text(widget.mesaj!)),
+                ]),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Card(
             child: Padding(
               padding: const EdgeInsets.all(18),
               child: Column(children: [
                 const Text('Bakiyeniz', style: TextStyle(color: kTextSecondary)),
                 const SizedBox(height: 4),
-                Text('${_kullanici?.kredi ?? 0} kredi',
+                Text(_kullanici?.sinirsiz == true ? 'Sınırsız' : '${_kullanici?.kredi ?? 0} kredi',
                     style: const TextStyle(fontSize: 32, fontWeight: FontWeight.w800, color: kAccent)),
+                if ((_kullanici?.ucretsizHak ?? 0) > 0 && _kullanici?.sinirsiz != true)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text('+ ${_kullanici!.ucretsizHak} ücretsiz analiz hakkı', style: const TextStyle(color: kSuccess)),
+                  ),
                 const SizedBox(height: 6),
                 Text('Normal maç analizi $_fiyatNormal kredi · Derbi, Şampiyonlar Ligi ve final $_fiyatOzel kredi',
                     textAlign: TextAlign.center, style: const TextStyle(color: kTextSecondary, fontSize: 13)),
@@ -252,9 +314,20 @@ class _CreditsScreenState extends State<CreditsScreen> {
             ...bekleyen.map((o) => Card(
                   child: ListTile(
                     title: Text('${o.tutar} TL · ${o.kod}', style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: const Text('Havale bilgilerini görmek için dokunun'),
+                    subtitle: Text(o.dekontSayisi > 0
+                        ? 'Dekont yüklendi, onay bekleniyor'
+                        : 'Havaleyi yaptıysanız dekontu yükleyin. Bilgiler için dokunun.'),
                     onTap: () => _havaleGoster(o, _havale),
-                    trailing: IconButton(tooltip: 'İptal et', icon: const Icon(Icons.close), onPressed: () => _iptal(o)),
+                    trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                      IconButton(
+                        tooltip: 'Dekont yükle',
+                        icon: _yukluyor
+                            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2, color: kAccent))
+                            : const Icon(Icons.upload_file, color: kAccent),
+                        onPressed: _yukluyor ? null : () => _dekontYukle(o),
+                      ),
+                      IconButton(tooltip: 'İptal et', icon: const Icon(Icons.close), onPressed: () => _iptal(o)),
+                    ]),
                   ),
                 )),
           ],

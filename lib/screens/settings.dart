@@ -94,7 +94,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
                             ListTile(
                               leading: const Icon(Icons.account_balance_wallet_outlined, color: kAccent),
                               title: const Text('Kredi'),
-                              subtitle: Text('${_kullanici?.kredi ?? 0} kredi'),
+                              subtitle: Text(_kullanici?.sinirsiz == true
+                                  ? 'Sınırsız'
+                                  : '${_kullanici?.kredi ?? 0} kredi${(_kullanici?.ucretsizHak ?? 0) > 0 ? ' + ${_kullanici!.ucretsizHak} ücretsiz analiz' : ''}'),
                             ),
                           ]),
               ),

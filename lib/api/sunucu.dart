@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io' show Platform;
 import 'dart:math';
+import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models.dart';
@@ -25,13 +26,20 @@ class Kullanici {
   final String eposta;
   final int kredi;
   final bool dogrulandi;
-  const Kullanici({required this.eposta, required this.kredi, required this.dogrulandi});
+  final int ucretsizHak;
+  final bool sinirsiz;
+  const Kullanici({required this.eposta, required this.kredi, required this.dogrulandi, this.ucretsizHak = 0, this.sinirsiz = false});
 
   factory Kullanici.fromJson(Map<String, dynamic> j) => Kullanici(
         eposta: j['eposta'] as String? ?? '',
         kredi: (j['kredi'] as num?)?.toInt() ?? 0,
         dogrulandi: j['dogrulandi'] == true,
+        ucretsizHak: (j['ucretsizHak'] as num?)?.toInt() ?? 0,
+        sinirsiz: j['sinirsiz'] == true,
       );
+
+  /// Üst çubukta gösterilecek kısa bakiye yazısı
+  String get bakiyeYazi => sinirsiz ? 'Sınırsız' : (ucretsizHak > 0 && kredi == 0 ? '$ucretsizHak ücretsiz' : '$kredi');
 }
 
 class Paket {
@@ -65,7 +73,8 @@ class Odeme {
   final int kredi;
   final String durum;
   final DateTime? tarih;
-  const Odeme({required this.id, required this.kod, required this.tutar, required this.kredi, required this.durum, this.tarih});
+  final int dekontSayisi;
+  const Odeme({required this.id, required this.kod, required this.tutar, required this.kredi, required this.durum, this.tarih, this.dekontSayisi = 0});
   factory Odeme.fromJson(Map<String, dynamic> j) => Odeme(
         id: (j['id'] as num?)?.toInt() ?? 0,
         kod: j['kod'] as String? ?? '',
@@ -73,6 +82,7 @@ class Odeme {
         kredi: (j['kredi'] as num?)?.toInt() ?? 0,
         durum: j['durum'] as String? ?? '',
         tarih: j['olusturma'] is num ? DateTime.fromMillisecondsSinceEpoch((j['olusturma'] as num).toInt()) : null,
+        dekontSayisi: (j['dekont_sayisi'] as num?)?.toInt() ?? 0,
       );
 
   String get durumYazi => const {
@@ -89,13 +99,22 @@ class FiyatBilgisi {
   final String aciklama;
   final int kredi;
   final bool yeterli;
-  const FiyatBilgisi({required this.fiyat, required this.kategori, required this.aciklama, required this.kredi, required this.yeterli});
+  final bool ucretsiz;
+  final bool sinirsiz;
+  final int kalanUcretsiz;
+  final int normalFiyat;
+  const FiyatBilgisi({required this.fiyat, required this.kategori, required this.aciklama, required this.kredi, required this.yeterli,
+      this.ucretsiz = false, this.sinirsiz = false, this.kalanUcretsiz = 0, this.normalFiyat = 0});
   factory FiyatBilgisi.fromJson(Map<String, dynamic> j) => FiyatBilgisi(
         fiyat: (j['fiyat'] as num?)?.toInt() ?? 0,
         kategori: j['kategori'] as String? ?? 'normal',
         aciklama: j['aciklama'] as String? ?? '',
         kredi: (j['kredi'] as num?)?.toInt() ?? 0,
         yeterli: j['yeterli'] == true,
+        ucretsiz: j['ucretsiz'] == true,
+        sinirsiz: j['sinirsiz'] == true,
+        kalanUcretsiz: (j['kalanUcretsiz'] as num?)?.toInt() ?? 0,
+        normalFiyat: (j['normalFiyat'] as num?)?.toInt() ?? 0,
       );
 }
 
@@ -221,6 +240,14 @@ class SunucuApi {
   }
 
   Future<void> odemeIptal(int id) async => _istek('/api/odeme/iptal', govde: {'id': id});
+
+  /// Havale dekontunu (JPG, PNG veya PDF, en fazla 5 MB) yükler; yöneticiye e-postayla gider.
+  Future<String> dekontYukle(int odemeId, Uint8List veri) async {
+    if (veri.length > 5 * 1024 * 1024) throw const SunucuHata('Dosya çok büyük (en fazla 5 MB).');
+    final v = await _istek('/api/odeme/dekont',
+        govde: {'id': odemeId, 'veri': base64Encode(veri)}, sure: const Duration(seconds: 90));
+    return v['mesaj'] as String? ?? 'Dekontunuz alındı.';
+  }
 
   // ---------- Analiz ----------
   static Map<String, dynamic> macBilgisi(Match m) => {

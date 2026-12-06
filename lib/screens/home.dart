@@ -49,14 +49,14 @@ class _HomeScreenState extends State<HomeScreen> {
     _krediYukle();
   }
 
-  int? _kredi;
+  String? _kredi;
 
   /// Bakiye üst çubukta gösterilir. Ekran testlerinde (oturum yokken) sunucuya gidilmez.
   Future<void> _krediYukle() async {
     try {
       if (!await SunucuApi.instance.oturumVar()) return;
       final k = await SunucuApi.instance.ben();
-      if (mounted) setState(() => _kredi = k.kredi);
+      if (mounted) setState(() => _kredi = k.bakiyeYazi);
     } on SunucuHata catch (e) {
       if (!mounted || !e.oturumYok) return;
       Navigator.of(context).pushAndRemoveUntil(
