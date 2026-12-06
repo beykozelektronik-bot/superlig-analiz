@@ -51,7 +51,10 @@ jobs:
         run: |
           set -o pipefail
           flutter test 2>&1 | tee log.txt || { echo "::error::$(grep -vE '^ *$' log.txt | tail -n 40 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
-      - run: flutter build apk --release --dart-define=WORKER_URL=${{ vars.WORKER_URL }}
+      - name: APK derle
+        run: |
+          set -o pipefail
+          flutter build apk --release --dart-define=WORKER_URL=${{ vars.WORKER_URL }} 2>&1 | tee log.txt || { echo "::error::$(grep -E -A2 'error:|FAILURE|What went wrong' log.txt | head -n 30 | cut -c1-300 | sed 's/%/%25/g' | awk '{printf "%s%%0A",$0}')"; exit 1; }
       - run: cp build/app/outputs/flutter-apk/app-release.apk aninda-mac-analizi.apk
       - uses: actions/upload-artifact@v4
         with: { name: android-apk, path: aninda-mac-analizi.apk }
