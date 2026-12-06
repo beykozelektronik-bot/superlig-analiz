@@ -37,8 +37,9 @@ class Repository {
     }
 
     final List<League> backupLeaguesToFetch = [];
+    // Ek liglerin (yüzlerce) hepsi "Bugün" için taranmaz; onlar lig seçilince gelir.
     for (final l in catalog) {
-      if (l.source == 'sportsdb' || (espnFailed && l.slug == 'tur.1')) {
+      if (espnFailed && l.slug == 'tur.1') {
         backupLeaguesToFetch.add(l);
       }
     }

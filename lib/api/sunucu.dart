@@ -249,6 +249,30 @@ class SunucuApi {
     return v['mesaj'] as String? ?? 'Dekontunuz alındı.';
   }
 
+  // ---------- Ek ligler ----------
+  /// ESPN'de olmayan ligler (sunucu TheSportsDB'den toplar). Oturum yoksa boş liste.
+  Future<List<League>> ekLigler() async {
+    if (!await oturumVar()) return const [];
+    final v = await _istek('/api/spor/ligler');
+    final liste = <League>[];
+    for (final l in (v['ligler'] as List? ?? const [])) {
+      if (l is! Map) continue;
+      final slug = l['slug']?.toString() ?? '';
+      final id = l['id']?.toString() ?? '';
+      if (slug.isEmpty || id.isEmpty) continue;
+      liste.add(League(
+        slug: slug,
+        name: l['ad']?.toString() ?? '',
+        id: id,
+        logo: l['logo'] as String?,
+        source: 'sportsdb',
+        ulke: l['ulke']?.toString() ?? '',
+        bayrak: l['bayrak']?.toString() ?? '',
+      ));
+    }
+    return liste;
+  }
+
   // ---------- Analiz ----------
   static Map<String, dynamic> macBilgisi(Match m) => {
         'id': m.id.length > 40 ? m.id.substring(0, 40) : m.id,

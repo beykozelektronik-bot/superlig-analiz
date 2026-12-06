@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import '../api/sunucu.dart';
 import '../models.dart';
 
 class SportsDbSource {
@@ -7,7 +8,17 @@ class SportsDbSource {
 
   SportsDbSource([http.Client? client]) : _client = client ?? http.Client();
 
-  static const String _baseUrl = 'https://www.thesportsdb.com/api/v1/json/123';
+  /// TheSportsDB'ye doğrudan değil, kendi sunucumuz üzerinden gidilir (premium anahtar sunucuda durur).
+  static const String _baseUrl = '${SunucuApi.adres}/api/spor';
+
+  Future<Map<String, String>> _basliklar() async {
+    try {
+      final t = await SunucuApi.instance.token();
+      return (t == null || t.isEmpty) ? const {} : {'Authorization': 'Bearer $t'};
+    } catch (_) {
+      return const {};
+    }
+  }
 
   Future<List<Match>> upcoming(League league) async {
     String? sportsDbId;
@@ -47,7 +58,7 @@ class SportsDbSource {
 
     final uri = Uri.parse('$_baseUrl/eventsnextleague.php?id=$sportsDbId');
     try {
-      final response = await _client.get(uri).timeout(const Duration(seconds: 20));
+      final response = await _client.get(uri, headers: await _basliklar()).timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) {
         throw Exception('SportsDB HTTP ${response.statusCode}');
       }
@@ -121,7 +132,7 @@ class SportsDbSource {
     if (teamId.isEmpty) return [];
     try {
       final uri = Uri.parse('$_baseUrl/eventslast.php?id=$teamId');
-      final response = await _client.get(uri).timeout(const Duration(seconds: 20));
+      final response = await _client.get(uri, headers: await _basliklar()).timeout(const Duration(seconds: 20));
       if (response.statusCode != 200) return [];
 
       final decoded = json.decode(utf8.decode(response.bodyBytes)) as Map<String, dynamic>;

@@ -60,3 +60,38 @@ test('sağlayıcı sırası: hata verende sıradakine geçer, anahtarsızı atla
   assert.ok(!gunluk.join(' ').includes('GIZLI-ANAHTAR'));
   assert.deepEqual(yz.hazir(), ['groq', 'mistral']);
 });
+
+test('TheSportsDB aracısı: izinli sorgu, önbellek, parametre denetimi, lig listesi', async () => {
+  const { sportsDbKur } = await import('../src/sportsdb.js');
+  const giden = [];
+  const cagir = async (url) => {
+    giden.push(url);
+    const u = new URL(url);
+    let v = {};
+    if (u.pathname.endsWith('all_countries.php')) v = { countries: [{ name_en: 'New Zealand' }, { name_en: 'Poland' }] };
+    else if (u.pathname.endsWith('search_all_leagues.php')) {
+      v = u.searchParams.get('c') === 'New Zealand'
+        ? { countries: [{ idLeague: '5504', strLeague: 'New Zealand National League', strSport: 'Soccer', strCountry: 'New Zealand', strGender: 'Male' }] }
+        : { countries: [{ idLeague: '4422', strLeague: 'Polish Ekstraklasa', strSport: 'Soccer', strCountry: 'Poland', strBadge: 'https://x/y.png' }] };
+    } else v = { events: [{ idEvent: '1' }] };
+    return { ok: true, text: async () => JSON.stringify(v) };
+  };
+  const s = sportsDbKur({ anahtar: 'GIZLI42', cagir, beklemeMs: 0, log: { log() {}, error() {} } });
+  assert.equal(s.premium, true);
+  const a = await s.getir('eventsnextleague.php', { id: '5504' });
+  await s.getir('eventsnextleague.php', { id: '5504' });
+  assert.deepEqual(a, { events: [{ idEvent: '1' }] });
+  assert.equal(giden.length, 1, 'ikinci istek önbellekten gelmeli');
+  assert.match(giden[0], /\/GIZLI42\/eventsnextleague\.php\?id=5504$/);
+  await assert.rejects(() => s.getir('eventsnextleague.php', { id: '1;DROP' }), /parametre/);
+  await assert.rejects(() => s.getir('searchplayers.php', { p: 'x' }), /İzinsiz/);
+  await assert.rejects(() => s.getir('eventsnextleague.php', {}), /Eksik/);
+  assert.equal(s.ligler().hazirlaniyor, true);
+  await s.ligListesiYenile();
+  const l = s.ligler();
+  assert.equal(l.ligler.length, 2);
+  assert.deepEqual(l.ligler[0], { id: '5504', slug: 'nzl.sdb5504', ad: 'New Zealand National League', ulke: 'Yeni Zelanda', bayrak: 'nz', logo: null, kadin: false });
+  assert.equal(l.ligler[1].logo, 'https://x/y.png');
+  const ucretsiz = sportsDbKur({ anahtar: '', cagir, beklemeMs: 0 });
+  assert.equal(ucretsiz.premium, false);
+});

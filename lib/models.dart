@@ -30,6 +30,8 @@ class League {
   final String id;
   final String? logo;
   final String source; // 'espn' | 'sportsdb'
+  final String ulke; // ek ligler için sunucunun verdiği Türkçe ülke adı
+  final String bayrak; // ek ligler için bayrak kodu (ör. nz)
 
   const League({
     required this.slug,
@@ -37,6 +39,8 @@ class League {
     this.id = '',
     this.logo,
     this.source = 'espn',
+    this.ulke = '',
+    this.bayrak = '',
   });
 
   factory League.fromJson(Map<String, dynamic> json) {
@@ -46,6 +50,8 @@ class League {
       id: json['id']?.toString() ?? '',
       logo: json['logo'] as String?,
       source: json['source'] as String? ?? 'espn',
+      ulke: json['ulke'] as String? ?? '',
+      bayrak: json['bayrak'] as String? ?? '',
     );
   }
 
@@ -55,6 +61,8 @@ class League {
         'id': id,
         'logo': logo,
         'source': source,
+        'ulke': ulke,
+        'bayrak': bayrak,
       };
 
   static const Set<String> _internationalPrefixes = {
@@ -188,6 +196,7 @@ class League {
   };
 
   String get country {
+    if (ulke.isNotEmpty) return ulke;
     final prefix = slug.contains('.') ? slug.split('.').first.toLowerCase() : slug.toLowerCase();
     if (_internationalPrefixes.contains(prefix)) {
       return 'Uluslararası';
@@ -196,6 +205,9 @@ class League {
   }
 
   String? get flagUrl {
+    if (bayrak.isNotEmpty) {
+      return RegExp(r'^[a-z]{2}(-[a-z]{3})?$').hasMatch(bayrak) ? 'https://flagcdn.com/w40/$bayrak.png' : null;
+    }
     final prefix = slug.contains('.') ? slug.split('.').first.toLowerCase() : slug.toLowerCase();
     if (_internationalPrefixes.contains(prefix)) {
       return null;

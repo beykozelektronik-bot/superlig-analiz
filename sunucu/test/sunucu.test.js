@@ -17,12 +17,16 @@ const yz = {
     return { sonuc: { macSonucu: { ev: 50, beraberlik: 25, deplasman: 25 }, yorum: `${mac.ev} analizi` }, kaynak: 'sahte' };
   },
 };
+const sportsdb = {
+  ligler: () => ({ ligler: [{ id: '5504', slug: 'nzl.sdb5504', ad: 'NZ Lig', ulke: 'Yeni Zelanda', bayrak: 'nz', logo: null }], hazirlaniyor: false, premium: true }),
+  async getir(dosya, p) { if (!/^\d+$/.test(p.id ?? '')) throw new Error('Geçersiz parametre'); return { events: [{ idEvent: '9', dosya }] }; },
+};
 let sunucu, adres, db;
 const sessiz = { log() {}, warn() {}, error() {} };
 
 before(async () => {
   db = dbAc(':memory:');
-  const r = await sunucuBaslat({ port: 0, db, smtp, yz, gizli: 'x'.repeat(40), yoneticiEposta: YONETICI, izinliHostlar: null, publicDizini: new URL('../public/', import.meta.url), log: sessiz });
+  const r = await sunucuBaslat({ port: 0, db, smtp, yz, sportsdb, gizli: 'x'.repeat(40), yoneticiEposta: YONETICI, izinliHostlar: null, publicDizini: new URL('../public/', import.meta.url), log: sessiz });
   sunucu = r.sunucu; adres = `http://127.0.0.1:${r.port}`;
 });
 after(() => sunucu.close());
@@ -327,4 +331,15 @@ test('genel: bilinmeyen yol, yanlış yöntem, bozuk JSON, yanlış içerik tür
   const panel = await fetch(`${adres}/yonetim`);
   assert.equal(panel.status, 200);
   assert.match(panel.headers.get('content-security-policy'), /script-src 'self'/);
+});
+
+test('ek ligler: sadece üyeler, geçersiz sorgu reddedilir', async () => {
+  assert.equal((await istek('/api/spor/ligler')).durum, 401);
+  const token = (await istek('/api/giris', { govde: { eposta: 'uye1@ornek.com', parola: 'Parola123' } })).v.token;
+  const l = await istek('/api/spor/ligler', { token });
+  assert.equal(l.durum, 200); assert.equal(l.v.ligler[0].slug, 'nzl.sdb5504');
+  const m = await istek('/api/spor/eventsnextleague.php?id=5504', { token });
+  assert.equal(m.durum, 200); assert.equal(m.v.events[0].idEvent, '9');
+  assert.equal((await istek('/api/spor/eventsnextleague.php?id=abc', { token })).durum, 400);
+  assert.equal((await istek('/api/spor/%2e%2e%2fben', { token })).durum, 404);
 });

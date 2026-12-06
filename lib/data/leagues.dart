@@ -1,5 +1,7 @@
 import 'dart:convert';
 import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import '../api/sunucu.dart';
 import '../models.dart';
 
 class LeagueCatalog {
@@ -55,9 +57,35 @@ class LeagueCatalog {
     'fifa.friendly': 'Milli Maçlar (Hazırlık)',
   };
 
-  static Future<List<League>> load({AssetBundle? bundle}) async {
+  static String _sade(String s) => s.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  static const String _ekAnahtar = 'ek_ligler';
+
+  static Future<List<League>> _ekLigleriGetir() async {
+    SharedPreferences? prefs;
+    try {
+      prefs = await SharedPreferences.getInstance();
+      final liste = await SunucuApi.instance.ekLigler().timeout(const Duration(seconds: 15));
+      if (liste.isNotEmpty) {
+        await prefs.setString(_ekAnahtar, jsonEncode(liste.map((l) => l.toJson()).toList()));
+        return liste;
+      }
+    } catch (_) {
+      // sunucuya ulaşılamazsa telefonda saklanan son liste kullanılır
+    }
+    try {
+      final kayit = prefs?.getString(_ekAnahtar);
+      if (kayit == null) return const [];
+      return (jsonDecode(kayit) as List).whereType<Map<String, dynamic>>().map(League.fromJson).toList();
+    } catch (_) {
+      return const [];
+    }
+  }
+
+  static Future<List<League>> load({AssetBundle? bundle, bool ekLigler = true}) async {
     final effectiveBundle = bundle ?? rootBundle;
     final Map<String, League> leagueMap = {};
+    final Set<String> hamAdlar = {}; // ESPN'deki özgün (İngilizce) lig adları, ek liglerle çakışmayı önlemek için
 
     try {
       final jsonString = await effectiveBundle.loadString('assets/leagues.json');
@@ -67,6 +95,7 @@ class LeagueCatalog {
           if (item is Map<String, dynamic>) {
             final parsed = League.fromJson(item);
             if (parsed.slug.isNotEmpty) {
+              hamAdlar.add(_sade(parsed.name));
               final turkishName = _turkishNames[parsed.slug] ?? parsed.name;
               leagueMap[parsed.slug] = League(
                 slug: parsed.slug,
@@ -94,6 +123,16 @@ class LeagueCatalog {
           logo: extraLeague.logo,
           source: extraLeague.source,
         );
+      }
+    }
+
+    // ESPN'de olmayan ek ligler (sunucudan; son liste telefonda saklanır, internet yoksa o kullanılır)
+    if (ekLigler) {
+      final espnAdlari = {...hamAdlar, ...leagueMap.values.map((l) => _sade(l.name))};
+      for (final l in await _ekLigleriGetir()) {
+        if (leagueMap.containsKey(l.slug) || espnAdlari.contains(_sade(l.name))) continue;
+        if (extra.any((e) => e.id == l.id)) continue;
+        leagueMap[l.slug] = l;
       }
     }
 

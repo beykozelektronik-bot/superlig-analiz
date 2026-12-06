@@ -79,7 +79,7 @@ function idAl(v) {
  * -> { isle(req, res), temizle(), takiliIade() }
  */
 export function uygulamaOlustur({
-  db, smtp, yz, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
+  db, smtp, yz, sportsdb = null, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
   simdi = () => Date.now(), log = console,
 }) {
   if (!gizli || gizli.length < 32) throw new Error('SUNUCU_GIZLI en az 32 karakter olmalı.');
@@ -96,6 +96,7 @@ export function uygulamaOlustur({
     kodDenemeIp: new HizSiniri(30, 15 * DK),
     odeme: new HizSiniri(10, SAAT),
     dekont: new HizSiniri(10, SAAT),
+    spor: new HizSiniri(300, 10 * DK),
     analiz: new HizSiniri(30, SAAT),
     yonetimIp: new HizSiniri(5, 15 * DK),
     yonetimGenel: new HizSiniri(20, 15 * DK),
@@ -463,6 +464,26 @@ export function uygulamaOlustur({
       }
     }
     return { tamam: true, mesaj: 'Dekontunuz alındı. Ödemeniz kontrol edilip onaylandığında kredi hesabınıza eklenecek.', eposta };
+  }
+
+  // ---------- Ek ligler (TheSportsDB aracısı; anahtar uygulamaya hiç gitmez) ----------
+  async function sporLigler(req) {
+    kullaniciGerekli(req);
+    if (!sportsdb) return { ligler: [], hazirlaniyor: false };
+    return sportsdb.ligler();
+  }
+
+  async function sporSorgu(req, _g, _res, url, p) {
+    const k = kullaniciGerekli(req);
+    if (!sportsdb) throw hata(503, 'Ek lig kaynağı kapalı.');
+    if (sinir.spor.engelli(String(k.id))) throw hata(429, 'Çok fazla istek, lütfen biraz bekleyin.');
+    sinir.spor.say(String(k.id));
+    try {
+      return await sportsdb.getir(p[1], Object.fromEntries(url.searchParams));
+    } catch (e) {
+      if (/parametre|İzinsiz/.test(String(e?.message))) throw hata(400, 'Geçersiz sorgu.');
+      throw hata(502, 'Maç verisi şu an alınamadı, lütfen tekrar deneyin.');
+    }
   }
 
   async function hareketlerim(req) {
@@ -834,6 +855,8 @@ export function uygulamaOlustur({
     ['POST', /^\/api\/odeme\/iptal$/, odemeIptal],
     ['GET', /^\/api\/hareketlerim$/, hareketlerim],
     ['POST', /^\/api\/odeme\/dekont$/, dekontYukle],
+    ['GET', /^\/api\/spor\/ligler$/, sporLigler],
+    ['GET', /^\/api\/spor\/([a-z]{3,30}\.php)$/, sporSorgu],
     ['POST', /^\/api\/analiz\/fiyat$/, analizFiyat],
     ['POST', /^\/api\/analiz$/, analiz],
     ['POST', /^\/api\/yonetim\/giris$/, yonetimGiris],

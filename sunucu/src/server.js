@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url';
 import { dbAc } from './db.js';
 import { smtpKur } from './smtp.js';
 import { yzKur, SAGLAYICI_ADLARI } from './yz.js';
+import { sportsDbKur } from './sportsdb.js';
 import { uygulamaOlustur, SURUM } from './uygulama.js';
 
 export function sunucuBaslat({ host = '127.0.0.1', port = 8096, ...secenekler } = {}) {
@@ -56,6 +57,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       gonderen: e.SMTP_GONDEREN || '', sertifikaDogrula: e.SMTP_SERTIFIKA_DOGRULA !== '0',
     }),
     yz: yzKur({ anahtarlar, modeller }),
+    sportsdb: sportsDbKur({ anahtar: e.SPORTSDB_KEY || '', db }),
   });
   const iade = uygulama.takiliIade();
   if (iade) console.log(`[başlangıç] yarım kalan ${iade} analizin kredisi iade edildi`);
@@ -64,5 +66,5 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   setInterval(() => { uygulama.temizle(); uygulama.takiliIade(); }, 10 * 60_000).unref();
   setInterval(() => yedekAl(db, yedekDizini), 6 * 3_600_000).unref();
   const hazirYz = Object.entries(anahtarlar).filter(([a, v]) => (a === 'pollinations' ? v !== 'kapali' : !!v)).map(([a]) => a);
-  console.log(`Anında Maç Analizi sunucusu ${SURUM} dinliyor: http://${host}:${port} (veritabanı: ${dbYolu}; yapay zeka: ${hazirYz.join(', ') || 'YOK'}; e-posta: ${e.SMTP_HOST ? 'açık' : 'KAPALI'})`);
+  console.log(`Anında Maç Analizi sunucusu ${SURUM} dinliyor: http://${host}:${port} (veritabanı: ${dbYolu}; yapay zeka: ${hazirYz.join(', ') || 'YOK'}; e-posta: ${e.SMTP_HOST ? 'açık' : 'KAPALI'}; ek ligler: ${e.SPORTSDB_KEY ? 'premium' : 'ücretsiz anahtar'})`);
 }
