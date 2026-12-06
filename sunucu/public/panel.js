@@ -236,7 +236,22 @@
     $('ozelLig').value = a.ozelLigler.join('\n');
     $('yzSirasi').value = a.yzSirasi.join(', ');
     $('yzHazir').textContent = yzHazir.join(', ') || 'yok';
+    surumGoster();
   }
+  async function surumGoster() {
+    try {
+      const s = await api('surum');
+      $('surumDurum').textContent = s.yok ? 'Henüz yayınlanmış sürüm yok.' : `Yayındaki sürüm: ${s.surum} (kod ${s.kod})`;
+    } catch (e) { $('surumDurum').textContent = 'Sürüm bilgisi alınamadı.'; }
+  }
+  $('surumYayinlaBtn').addEventListener('click', () => dene(async () => {
+    if (!confirm('GitHub\'daki son sürüm indirilip müşterilere "Yeni sürüm var" olarak gösterilecek. Devam edilsin mi?')) return;
+    const b = $('surumYayinlaBtn'); b.disabled = true; $('surumDurum').textContent = 'İndiriliyor, 1-2 dakika sürebilir...';
+    try {
+      const s = await api('surum-yayinla', { not: $('surumNot').value });
+      $('surumDurum').textContent = `Yayınlandı: ${s.surum} (kod ${s.kod}). Müşteriler uygulamayı açınca güncelleme penceresini görecek.`;
+    } finally { b.disabled = false; }
+  }));
   const ayarla = (anahtar, deger) => api('ayarlar', { anahtar, deger });
   const satirlar = (id) => $(id).value.split('\n').map((s) => s.trim()).filter(Boolean);
   $('fiyatKaydet').addEventListener('click', () => dene(async () => {
@@ -271,3 +286,4 @@
   // Açılışta: oturum hâlâ geçerliyse doğrudan panel
   api('ozet').then(panelAc).catch(() => girisGoster());
 })();
+// Anında Ustam tarafından yapılmıştır (https://anindaustam.com.tr)

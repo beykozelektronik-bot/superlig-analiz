@@ -1,0 +1,18 @@
+sunucu/public/panel.js dosyasına YALNIZCA şu eklemeyi yap; mevcut hiçbir satırı değiştirme veya silme:
+1) ayarYukle fonksiyonunun EN SONUNA (kapanış süslü parantezinden önce) şu satırı ekle:
+   surumGoster();
+2) ayarYukle fonksiyonundan hemen SONRA şu iki fonksiyonu ve olay bağlantısını ekle (dosyadaki mevcut $, api, dene yardımcılarını kullan):
+  async function surumGoster() {
+    try {
+      const s = await api('surum');
+      $('surumDurum').textContent = s.yok ? 'Henüz yayınlanmış sürüm yok.' : `Yayındaki sürüm: ${s.surum} (kod ${s.kod})`;
+    } catch (e) { $('surumDurum').textContent = 'Sürüm bilgisi alınamadı.'; }
+  }
+  $('surumYayinlaBtn').addEventListener('click', () => dene(async () => {
+    if (!confirm('GitHub\'daki son sürüm indirilip müşterilere "Yeni sürüm var" olarak gösterilecek. Devam edilsin mi?')) return;
+    const b = $('surumYayinlaBtn'); b.disabled = true; $('surumDurum').textContent = 'İndiriliyor, 1-2 dakika sürebilir...';
+    try {
+      const s = await api('surum-yayinla', { not: $('surumNot').value });
+      $('surumDurum').textContent = `Yayınlandı: ${s.surum} (kod ${s.kod}). Müşteriler uygulamayı açınca güncelleme penceresini görecek.`;
+    } finally { b.disabled = false; }
+  }));

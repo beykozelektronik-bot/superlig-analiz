@@ -34,8 +34,8 @@ fi
 DIZIN="/var/lib/mac-analiz/surumler"
 YEDEK="$DIZIN/yedek"
 
-install -d -m 750 -o root -g mac-analiz "$DIZIN"
-install -d -m 750 -o root -g mac-analiz "$YEDEK"
+install -d -m 750 -o mac-analiz -g mac-analiz "$DIZIN"
+install -d -m 750 -o mac-analiz -g mac-analiz "$YEDEK"
 
 TARIH=$(date +%Y%m%d_%H%M%S)
 
@@ -77,7 +77,7 @@ islem_yap() {
     fi
 
     mv -f "$yeni_dosya" "$hedef_dosya"
-    chown root:mac-analiz "$hedef_dosya"
+    chown mac-analiz:mac-analiz "$hedef_dosya"
     chmod 640 "$hedef_dosya"
 }
 
@@ -114,7 +114,7 @@ const data = {
 fs.writeFileSync(process.argv[9], JSON.stringify(data, null, 2));
 ' "$SURUMEN" "$SURUM" "$KOD" "aninda-mac-analizi.apk" "$APK_SHA" "aninda-mac-analizi-windows.zip" "$ZIP_SHA" "$NOTLAR" "$SURUM_JSON_YENI"
 
-chown root:mac-analiz "$SURUM_JSON_YENI"
+chown mac-analiz:mac-analiz "$SURUM_JSON_YENI"
 chmod 640 "$SURUM_JSON_YENI"
 mv -f "$SURUM_JSON_YENI" "$SURUM_JSON"
 

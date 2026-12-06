@@ -1,0 +1,7 @@
+sunucu/public/yonetim.html dosyasında YALNIZCA şu eklemeyi yap: id="sekme-ayarlar" olan div'in içine, ilk <div class="kart"> öğesinden ÖNCE şu bloğu ekle. Başka hiçbir satır, boşluk veya metin değişmesin:
+      <div class="kart">
+        <h3>Uygulama sürümü</h3>
+        <p id="surumDurum">Yükleniyor…</p>
+        <label>Müşteriye gösterilecek not<input type="text" id="surumNot" maxlength="500" placeholder="Yeni sürüm hazır."></label>
+        <button type="button" id="surumYayinlaBtn">Yeni sürümü yayınla</button>
+      </div>

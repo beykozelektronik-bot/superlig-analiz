@@ -129,3 +129,17 @@ Tüm metinler Türkçe. Hiçbir dosya silinmez. Anahtar/şifre asla günlüğe y
   kredi-yetersiz -> "Kredi yetersiz", hata -> "Analiz yapılamadı", bitti -> "Maç bitti".
 - Analiz sonucu ek alanları: ortak{toplam,hemfikir,secim,servisler}, oranKaynakli, kadroAciklandi, uyari.
 - Renkler: lib/theme.dart sabitleri kBackground, kSurface, kBrand (lacivert), kAccent (turuncu), kText, kTextSecondary, kSuccess.
+
+### surumYayinla.js (panelden "Yeni sürümü yayınla")
+- `surumYayinlaKur({ dizin = '/var/lib/mac-analiz/surumler', cagir = fetch, log = console, simdi = Date.now })` -> `{ yayinla(not), durum() }`.
+- `yayinla(not)`: aynı anda tek çalışma (çalışıyorsa Error('Yayınlama zaten sürüyor.')).
+  1) https://raw.githubusercontent.com/beykozelektronik-bot/superlig-analiz/main/pubspec.yaml -> /^version:\s*(\d+\.\d+\.\d+)\+(\d+)/m ile surum, kod.
+  2) Dosyalar: aninda-mac-analizi.apk ve aninda-mac-analizi-windows.zip,
+     https://github.com/beykozelektronik-bot/superlig-analiz/releases/download/son/<dosya> (yönlendirme izlenir, 10 dk zaman aşımı).
+     İçerik ArrayBuffer -> Buffer; ilk iki bayt 'PK' değilse veya 1_000_000 bayttan küçükse Error (hiçbir dosya değişmez).
+  3) dizin yoksa mkdirSync(recursive). Eski dosya varsa dizin/yedek/<ad-uzantısız>-<YYYYMMDD-HHMMSS>.<uzantı> olarak copyFileSync (silme yok).
+     Yeni dosya önce <ad>.yeni yazılır, renameSync ile yerine konur. sha256 (node:crypto).
+  4) surum.json: {"android":{surum,kod,dosya,sha256,notlar},"windows":{...}} önce surum.json.yeni, sonra rename.
+  5) Dönüş { surum, kod, android: {boyut, sha256}, windows: {boyut, sha256} }.
+  Not boşsa 'Yeni sürüm hazır.'; 500 karakterle sınırlı.
+- `durum()`: surum.json okunur -> {surum, kod, android: bool, windows: bool} ya da { yok: true }.

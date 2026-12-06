@@ -81,7 +81,7 @@ function idAl(v) {
  * -> { isle(req, res), temizle(), takiliIade() }
  */
 export function uygulamaOlustur({
-  db, smtp, yz, sportsdb = null, espn = null, guncelleme = null, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
+  db, smtp, yz, sportsdb = null, espn = null, guncelleme = null, surumYayinlayici = null, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
   simdi = () => Date.now(), log = console,
 }) {
   if (!gizli || gizli.length < 32) throw new Error('SUNUCU_GIZLI en az 32 karakter olmalı.');
@@ -647,6 +647,16 @@ export function uygulamaOlustur({
     return HAM_CEVAP;
   }
   async function yonetimTutma(req) { yoneticiGerekli(req); return takip.tutmaOrani({}); }
+  async function yonetimSurum(req) { yoneticiGerekli(req); return surumYayinlayici ? surumYayinlayici.durum() : { yok: true }; }
+  async function yonetimSurumYayinla(req, g) {
+    const y = yoneticiGerekli(req);
+    if (!surumYayinlayici) throw hata(503, 'Sürüm yayınlama bu sunucuda kapalı.');
+    let sonuc;
+    try { sonuc = await surumYayinlayici.yayinla(String(g.not ?? '').slice(0, 500)); }
+    catch (e) { throw hata(502, String(e?.message ?? e).slice(0, 300)); }
+    q.denetimEkle.run(y.id, 'surum-yayinla', `${sonuc.surum} (${sonuc.kod})`, istemciIp(req), simdi());
+    return sonuc;
+  }
 
   function analizIade(analizId, neden) {
     islem(db, () => {
@@ -959,6 +969,8 @@ export function uygulamaOlustur({
     ['GET', /^\/api\/yonetim\/analizler$/, yonetimAnalizler],
     ['GET', /^\/api\/yonetim\/denetim$/, yonetimDenetim],
     ['GET', /^\/api\/yonetim\/tutma$/, yonetimTutma],
+    ['GET', /^\/api\/yonetim\/surum$/, yonetimSurum],
+    ['POST', /^\/api\/yonetim\/surum-yayinla$/, yonetimSurumYayinla],
     ['GET', /^\/api\/favoriler$/, favorilerim],
     ['POST', /^\/api\/favoriler$/, favoriEkle],
     ['POST', /^\/api\/favoriler\/sil$/, favoriSil],

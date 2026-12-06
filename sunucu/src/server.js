@@ -11,6 +11,7 @@ import { yzKur, SAGLAYICI_ADLARI } from './yz.js';
 import { sportsDbKur } from './sportsdb.js';
 import { espnKur } from './espnSunucu.js';
 import { guncellemeKur } from './guncelleme.js';
+import { surumYayinlaKur } from './surumYayinla.js';
 import { uygulamaOlustur, SURUM } from './uygulama.js';
 
 export function sunucuBaslat({ host = '127.0.0.1', port = 8096, ...secenekler } = {}) {
@@ -62,6 +63,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     sportsdb: sportsDbKur({ anahtar: e.SPORTSDB_KEY || '', db }),
     espn: espnKur(),
     guncelleme: guncellemeKur({ dizin: e.SURUM_DIZINI || '/var/lib/mac-analiz/surumler' }),
+    surumYayinlayici: surumYayinlaKur({ dizin: e.SURUM_DIZINI || '/var/lib/mac-analiz/surumler' }),
   });
   const iade = uygulama.takiliIade();
   if (iade) console.log(`[başlangıç] yarım kalan ${iade} analizin kredisi iade edildi`);
