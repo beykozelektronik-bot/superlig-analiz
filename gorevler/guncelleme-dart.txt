@@ -1,0 +1,16 @@
+Yeni dosya lib/guncelleme.dart (Flutter, null-safety, Dart 3). Uygulama içi güncelleme.
+import'lar: dart:io, package:flutter/material.dart, package:http/http.dart as http, package:crypto/crypto.dart, package:path_provider/path_provider.dart, package:open_filex/open_filex.dart, 'api/sunucu.dart', 'theme.dart'.
+- const int kUygulamaKodu = 4; (pubspec 4.0.0+4 ile aynı)
+- Future<void> guncellemeKontrol(BuildContext context) : yalnız Platform.isAndroid veya Platform.isWindows; SunucuApi.instance.surum(Platform.isAndroid ? 'android' : 'windows') çağırır (SurumBilgisi? döner: surum, kod, adres, sha256, notlar). Hata olursa sessizce çıkar. bilgi.kod > kUygulamaKodu ise ve context.mounted ise showDialog (barrierDismissible: false değil, true olsun):
+  başlık "Yeni sürüm var", içerik "Sürüm ${surum}\n${notlar}", butonlar "Sonra" (kapat) ve "Güncelle" (kAccent renkli ElevatedButton).
+- Güncelle: pencere içeriği indirme ilerlemesi (LinearProgressIndicator, "İndiriliyor... %X") gösteren StatefulBuilder ile değişir. http.Client().send(http.Request('GET', Uri.parse(adres))) ile akışla indir, getTemporaryDirectory() altına dosya adı adresin son parçası. İndirme bitince dosyanın sha256'sı (crypto) bilgi.sha256 ile karşılaştırılır (sha256 boş değilse); uymazsa dosya kullanılmaz ve "Dosya doğrulanamadı, lütfen tekrar deneyin." gösterilir.
+- Android: OpenFilex.open(yol, type: 'application/vnd.android.package-archive'); sonuç ResultType.done değilse "Kurulum açılamadı: ${sonuc.message}. Ayarlardan 'Bilinmeyen kaynaklardan yükleme' iznini verin." mesajı.
+- Windows: indirilen zip'i geçici klasörde 'mac_guncelleme' alt klasörüne çıkarmak ve uygulamayı güncellemek için bir .bat dosyası yaz ve çalıştır:
+  exeYolu = Platform.resolvedExecutable, uygDizin = File(exeYolu).parent.path. bat içeriği (\r\n satır sonu):
+  @echo off
+  timeout /t 2 /nobreak >nul
+  powershell -NoProfile -Command "Expand-Archive -LiteralPath '<zip>' -DestinationPath '<gecici>\mac_guncelleme' -Force"
+  robocopy "<gecici>\mac_guncelleme" "<uygDizin>" /E /NFL /NDL /NJH /NJS /R:3 /W:1 >nul
+  start "" "<exeYolu>"
+  Process.start('cmd', ['/c', batYolu], mode: ProcessStartMode.detached) sonra exit(0).
+- Her hata kullanıcıya Türkçe kısa mesajla (pencerede metin) gösterilir, uygulama çökmez. Dosya 200 satırı geçmesin. Hiçbir dosya silinmez.

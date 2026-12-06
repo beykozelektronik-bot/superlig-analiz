@@ -117,3 +117,15 @@ Tüm metinler Türkçe. Hiçbir dosya silinmez. Anahtar/şifre asla günlüğe y
   "Kadrolar henüz açıklanmadı, daha doğru analiz için maça 1 saat kala tekrar deneyin".
 - Ana ekran: maç satırında yıldız (favori), üstte "Favorilerim" düğmesi.
 - Android imzası sabit anahtarla (GitHub secret ANDROID_KEYSTORE) yapılır; yoksa debug.
+
+## Uygulama sözleşmesi (Dart)
+- lib/api/sunucu.dart SunucuApi'ye eklenir (mevcut _istek ile; GET için govde null):
+  `Future<List<Favori>> favoriler()` (GET /api/favoriler), `Future<Favori> favoriEkle(Match m)` (POST /api/favoriler {mac: macBilgisi(m)}),
+  `Future<void> favoriSil(int id)`, `Future<void> favoriOkundu(int id)`, `Future<SurumBilgisi?> surum(String platform)` (GET /api/surum?platform=..; {yok:true} ise null).
+  `class Favori { int id; Map<String,dynamic> mac; String durum; Map<String,dynamic>? analiz; Map<String,dynamic>? ozet; bool okundu; DateTime? baslangic; String? hata }`
+  (baslangic sunucuda milisaniye). `class SurumBilgisi { String surum; int kod; String adres; String sha256; String notlar; }`
+- Favori.mac alanları: id, ev, deplasman, ligSlug, lig, tarih, asama.
+- Favori.durum metinleri: bekliyor -> "Kadro bekleniyor", analiz-ediliyor -> "Analiz ediliyor", hazir -> "Analiz hazır",
+  kredi-yetersiz -> "Kredi yetersiz", hata -> "Analiz yapılamadı", bitti -> "Maç bitti".
+- Analiz sonucu ek alanları: ortak{toplam,hemfikir,secim,servisler}, oranKaynakli, kadroAciklandi, uyari.
+- Renkler: lib/theme.dart sabitleri kBackground, kSurface, kBrand (lacivert), kAccent (turuncu), kText, kTextSecondary, kSuccess.

@@ -8,6 +8,7 @@ import '../storage.dart';
 import '../theme.dart';
 import '../widgets/footer.dart';
 import 'auth.dart';
+import '../widgets/ortak_kart.dart';
 import 'credits.dart';
 
 class AnalysisScreen extends StatefulWidget {
@@ -120,7 +121,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       if (!mounted) return;
 
       final rawResponse = jsonEncode(sonuc.sonuc);
-      final parsedResult = parseResult(rawResponse);
+      final parsedResult = {
+        ...parseResult(rawResponse),
+        // Sürüm 4 ek alanları (ortak karar, oran, kadro, uyarı) korunur
+        for (final k in const ['ortak', 'oranKaynakli', 'kadroAciklandi', 'uyari'])
+          if (sonuc.sonuc.containsKey(k)) k: sonuc.sonuc[k],
+      };
       final analysis = Analysis(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
         title: '${match.home.name} - ${match.away.name}',
@@ -299,6 +305,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _buildHeaderCard(context),
+          const SizedBox(height: 16),
+          OrtakKararKarti(result: _analysis!.result),
           const SizedBox(height: 16),
           _buildMatchResultCard(context),
           const SizedBox(height: 16),

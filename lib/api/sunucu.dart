@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:http/http.dart' as http;
 import '../models.dart';
+part 'sunucu_ek.dart';
 
 /// Sunucudan gelen Türkçe hata mesajı.
 class SunucuHata implements Exception {

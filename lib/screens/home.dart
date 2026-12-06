@@ -7,6 +7,9 @@ import '../storage.dart';
 import '../widgets/footer.dart';
 import '../theme.dart';
 import 'analysis.dart';
+import 'favorites.dart';
+import '../guncelleme.dart';
+import '../bildirim.dart';
 import 'auth.dart';
 import 'credits.dart';
 import 'history.dart';
@@ -47,6 +50,47 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _initData();
     _krediYukle();
+    _favorileriYukle();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) guncellemeKontrol(context);
+      bildirimBaslat();
+    });
+  }
+
+  // Favori maçlar (yıldız dolu görünsün diye kimlikleri tutulur)
+  final Set<String> _favoriIdler = {};
+  Future<void> _favorileriYukle() async {
+    try {
+      final liste = await SunucuApi.instance.favoriler();
+      if (!mounted) return;
+      setState(() {
+        _favoriIdler
+          ..clear()
+          ..addAll(liste.map((f) => '${f.mac['id']}'));
+      });
+    } catch (_) {/* giriş yoksa ya da ağ hatası: yıldızlar boş kalır */}
+  }
+
+  Future<void> _favoriEkle(Match m) async {
+    final mesaj = ScaffoldMessenger.of(context);
+    try {
+      await SunucuApi.instance.favoriEkle(m);
+      if (!mounted) return;
+      setState(() => _favoriIdler.add(m.id));
+      mesaj.showSnackBar(const SnackBar(content: Text("Favorilere eklendi. İlk 11 açıklanınca analiz otomatik yapılır ve bildirim gelir.")));
+    } catch (e) {
+      mesaj.showSnackBar(SnackBar(content: Text('$e')));
+    }
+  }
+
+  Widget _favoriYildizi(Match m) {
+    final secili = _favoriIdler.contains(m.id);
+    return IconButton(
+      tooltip: secili ? 'Favorilerde' : 'Favorilere ekle',
+      visualDensity: VisualDensity.compact,
+      icon: Icon(secili ? Icons.star : Icons.star_border, color: kAccent, size: 20),
+      onPressed: secili ? null : () => _favoriEkle(m),
+    );
   }
 
   String? _kredi;
@@ -192,6 +236,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
+                  _favoriYildizi(match),
                   const Icon(
                     Icons.schedule,
                     size: 14,
@@ -529,6 +574,16 @@ class _HomeScreenState extends State<HomeScreen> {
               _kredi == null ? 'Kredi' : '$_kredi',
               style: const TextStyle(color: kAccent, fontWeight: FontWeight.w800),
             ),
+          ),
+          TextButton.icon(
+            onPressed: () async {
+              await Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const FavoritesScreen()),
+              );
+              _favorileriYukle();
+            },
+            icon: const Icon(Icons.star, color: kAccent),
+            label: const Text('Favorilerim', style: TextStyle(color: kAccent, fontWeight: FontWeight.w700)),
           ),
           IconButton(
             tooltip: 'Yenile',

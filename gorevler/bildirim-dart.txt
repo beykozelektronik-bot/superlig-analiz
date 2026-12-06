@@ -1,0 +1,13 @@
+Yeni dosya lib/bildirim.dart (Flutter, Dart 3). Favori maçlar için arka plan bildirimi (Firebase YOK).
+Paketler: package:workmanager/workmanager.dart (^0.9), package:flutter_local_notifications/flutter_local_notifications.dart (^19), package:shared_preferences/shared_preferences.dart, dart:io, package:flutter/widgets.dart, 'api/sunucu.dart'.
+- final FlutterLocalNotificationsPlugin _bildirim = FlutterLocalNotificationsPlugin();
+- Future<void> _bildirimHazirla(): AndroidInitializationSettings('@mipmap/ic_launcher') ile initialize(settings: InitializationSettings(android: ...)) — v19'da initialize ilk parametresi konumsal: initialize(InitializationSettings(...)).
+- Future<int> favoriBildirimleriniGonder(): SunucuApi.instance.oturumVar() false ise 0. favoriler() alır; okundu == false VE durum 'hazir', 'bitti' veya 'kredi-yetersiz' olanlar için, SharedPreferences'ta 'bildirildi_<id>_<durum>' anahtarı yoksa bildirim gösterir ve anahtarı true yapar. Metinler:
+  hazir: başlık "Analiziniz hazır", gövde "${f.baslik}: ilk 11 açıklandı, analiziniz hazır."
+  bitti: başlık "Maç bitti", gövde "${f.baslik} maçı bitti. Skor: ${f.ozet?['skor'] ?? '-'}"
+  kredi-yetersiz: başlık "Kredi yetersiz", gövde "${f.baslik} için otomatik analiz yapılamadı, kredi yükleyin."
+  NotificationDetails(android: AndroidNotificationDetails('favoriler', 'Favori maçlar', importance: Importance.high, priority: Priority.high)). show(id: f.id, ...) — v19'da show(int id, String? title, String? body, NotificationDetails? details) konumsal.
+  Gösterilen sayıyı döndürür. Tüm hatalar yakalanır, 0 döner.
+- @pragma('vm:entry-point') void bildirimArkaPlan() { Workmanager().executeTask((gorev, veri) async { WidgetsFlutterBinding.ensureInitialized(); await _bildirimHazirla(); await favoriBildirimleriniGonder(); return true; }); }
+- Future<void> bildirimBaslat(): yalnız Platform.isAndroid; _bildirimHazirla(); izin iste: _bildirim.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission(); Workmanager().initialize(bildirimArkaPlan); Workmanager().registerPeriodicTask('favori-kontrol', 'favoriKontrol', frequency: const Duration(minutes: 15), existingWorkPolicy: ExistingPeriodicWorkPolicy.keep, constraints: Constraints(networkType: NetworkType.connected)). Hepsi try/catch içinde; hata uygulamayı durdurmaz.
+Dosya 120 satırı geçmesin.

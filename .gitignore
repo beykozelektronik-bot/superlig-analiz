@@ -13,3 +13,4 @@ test_screens/cikti/
 .usta-yedek/
 sunucu/node_modules/
 *.db
+imza/

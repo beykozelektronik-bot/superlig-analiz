@@ -28,6 +28,20 @@ jobs:
           pip install --quiet pillow==11.3.0 || pip install --quiet pillow
           python tools/ikon.py android
           grep -q android.permission.INTERNET $M
+          # Sürüm 4: uygulama içi güncelleme (APK kurma) ve favori bildirimleri
+          sed -i 's|<application|<uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' $M
+          G=android/app/build.gradle.kts
+          sed -i 's|compileOptions {|compileOptions {\n        isCoreLibraryDesugaringEnabled = true|' $G
+          printf '\ndependencies {\n    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")\n}\n' >> $G
+          grep -q isCoreLibraryDesugaringEnabled $G
+      - name: Sabit imza anahtari (guncellemenin telefona kurulabilmesi icin)
+        env: { ANDROID_DEBUG_KEYSTORE: "${{ secrets.ANDROID_DEBUG_KEYSTORE }}" }
+        run: |
+          if [ -n "$ANDROID_DEBUG_KEYSTORE" ]; then
+            mkdir -p ~/.android && echo "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore && echo "Sabit imza kullaniliyor"
+          else
+            echo "::warning::ANDROID_DEBUG_KEYSTORE tanimli degil; APK her derlemede farkli imzalanir, uygulama ici guncelleme kurulamaz."
+          fi
       - run: flutter pub get
       - name: Analiz
         run: |

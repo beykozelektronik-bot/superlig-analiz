@@ -1,0 +1,19 @@
+İKİ ayrı dosyadan BİRİNİ yazıyorsun; hangisi olduğu --dosya ile belli. Ortak kurallar: Flutter Material 3, Dart 3, null-safety, Türkçe metinler, renkler 'theme.dart' sabitleri (kBackground, kSurface, kBrand, kAccent, kText, kTextSecondary, kSuccess, kDanger, kWarning). withOpacity yerine withValues(alpha: x) kullan.
+
+(A) lib/widgets/ortak_kart.dart: class OrtakKararKarti extends StatelessWidget { final Map<String, dynamic> result; }
+ Card içinde:
+ - result['ortak'] Map ise: başlık satırı (Icons.groups ikonu, kAccent) "${toplam} yapay zekadan ${hemfikir}'${ek} aynı fikirde" — ek basitçe 'i' olsun (örn. "5 yapay zekadan 4'ü"): sayı→ek eşlemesi {0:"'ı",1:"'i",2:"'si",3:"'ü",4:"'ü",5:"'i",6:"'sı",7:"'si",8:"'i",9:"'u"}. Altında secim metni: '1' -> 'Tahmin: Ev sahibi kazanır', 'X' -> 'Tahmin: Beraberlik', '2' -> 'Tahmin: Deplasman kazanır'.
+ - result['oranKaynakli'] == true ise: Icons.analytics satırı "Yüzdeler bahis oranlarından hesaplandı." ; false ise "Bu maç için bahis oranı bulunamadı, yüzdeler yalnız istatistiğe dayanıyor." (kWarning).
+ - result['kadroAciklandi'] == false ise: kWarning renkli kutu, Icons.schedule: "Kadrolar henüz açıklanmadı. Daha doğru analiz için maça 1 saat kala tekrar deneyin."
+ - Her zaman en altta kDanger kenarlıklı kutu, Icons.warning_amber: result['uyari'] metni ya da yoksa "Bu tahmin kesin değildir. İstatistik ve bahis oranlarına dayanan bir olasılık hesabıdır."
+ Alanlar yoksa o satır gösterilmez (uyarı hariç). Dosya 130 satırı geçmesin.
+
+(B) lib/screens/favorites.dart: class FavoritesScreen extends StatefulWidget. import'lar: dart:convert, flutter/material, '../api/sunucu.dart', '../models.dart', '../theme.dart', '../widgets/footer.dart', 'analysis.dart'.
+ - AppBar başlık "Favorilerim", yenile ikonu. Gövde RefreshIndicator + ListView; altta const AppFooter().
+ - SunucuApi.instance.favoriler() ile liste; yükleniyor göstergesi; hata metni + "Tekrar dene"; boşsa "Henüz favori maçınız yok. Maç listesinde yıldıza dokunarak ekleyebilirsiniz."
+ - Üstte bilgi kartı: "Favori maçın ilk 11'i açıklanınca analiz otomatik yapılır ve bildirim gelir. Kredi analiz yapıldığında düşer. Küçük liglerde kadro bilgisi gelmeyebilir."
+ - Her favori Card: başlık f.baslik, alt satır lig + yerel saat (f.baslangic, 'gg.aa ss:dd'), sağda durum rozeti (f.durumMetni; hazir kSuccess, bitti kBrand, kredi-yetersiz/hata kDanger, diğer kWarning). okundu false ise başlık yanında küçük turuncu nokta. Sağda sil ikonu (onay penceresi "Favoriden kaldırılsın mı?" -> favoriSil -> listeyi yenile).
+ - f.analiz != null ise "Analizi gör" butonu: Navigator.push AnalysisScreen(saved: Analysis(id: 'fav-${f.id}', title: f.baslik, provider: 'Anında Maç Analizi (favori)', text: jsonEncode(f.analiz), result: f.analiz!, createdAt: DateTime.now())); açılınca favoriOkundu(f.id) (hata yutulur).
+ - f.durum == 'bitti' ve f.ozet != null ise kart içinde maç özeti (ExpansionTile "Maç özeti"): Skor (ozet['skor']), İlk yarı (ozet['ilkYari']), İkinci yarı (ozet['ikinciYari']), Golcüler listesi (ozet['golcular'] her biri {oyuncu, dakika, takim:'ev'|'dep'} -> "⚽ 19' Oyuncu (Ev sahibi/Deplasman)"), Korner ev-dep (ozet['korner']['ev'] - ['dep']), Sarı kart, Kırmızı kart, Şut, Topa sahip olma (%). Değer yoksa o satır gösterilmez; hiçbiri yoksa "Bu lig için maç detayı bulunamadı." Toplam gol = skor parçalarının toplamı. Özet açılınca da favoriOkundu çağrılır.
+ - f.durum 'kredi-yetersiz' ya da 'hata' ise f.hata metni küçük kırmızı yazıyla.
+ Dosya 230 satırı geçmesin.
