@@ -14,7 +14,7 @@ Future<void> _bildirimHazirla() async {
 
 Future<int> favoriBildirimleriniGonder() async {
   try {
-    if (!SunucuApi.instance.oturumVar()) return 0;
+    if (!await SunucuApi.instance.oturumVar()) return 0;
     final favoriler = await SunucuApi.instance.favoriler();
     final prefs = await SharedPreferences.getInstance();
     int gonderilen = 0;
@@ -86,3 +86,5 @@ Future<void> bildirimBaslat() async {
     );
   } catch (_) {}
 }
+
+// Anında Ustam tarafından yapılmıştır (https://anindaustam.com.tr)

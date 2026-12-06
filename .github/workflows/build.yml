@@ -69,6 +69,9 @@ jobs:
           rm -f test/widget_test.dart
           sed -i 's|L"superlig_analiz"|L"An\\u0131nda Ma\\u00e7 Analizi"|' windows/runner/main.cpp
           sed -i 's|set(BINARY_NAME "superlig_analiz")|set(BINARY_NAME "AnindaMacAnalizi")|' windows/CMakeLists.txt
+          # flutter_local_notifications_windows yeni Visual Studio'da eski coroutine başlığı yüzünden derlenmiyor
+          sed -i '/^project(/a add_compile_definitions(_SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)' windows/CMakeLists.txt
+          grep -q _SILENCE_EXPERIMENTAL_COROUTINE windows/CMakeLists.txt
           python -m pip install --quiet pillow
           python tools/ikon.py windows
       - run: flutter pub get
