@@ -18,7 +18,7 @@ dependencies:
   path_provider: ^2.1.5
   open_filex: ^4.7.0
   flutter_local_notifications: ^19.4.0
-  workmanager: 0.9.0+3
+  workmanager: ^0.10.10
 
 dev_dependencies:
   flutter_test:
@@ -29,6 +29,3 @@ flutter:
   assets:
     - assets/anindaustam-logo.png
     - assets/leagues.json
-
-dependency_overrides:
-  workmanager_android: 0.9.0+2

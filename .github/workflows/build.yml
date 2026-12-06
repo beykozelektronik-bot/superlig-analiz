@@ -38,7 +38,7 @@ jobs:
         env: { ANDROID_DEBUG_KEYSTORE: "${{ secrets.ANDROID_DEBUG_KEYSTORE }}" }
         run: |
           if [ -n "$ANDROID_DEBUG_KEYSTORE" ]; then
-            mkdir -p ~/.android && echo "$ANDROID_DEBUG_KEYSTORE" | base64 -d > ~/.android/debug.keystore && echo "Sabit imza kullaniliyor"
+            mkdir -p ~/.android && printf %s "$ANDROID_DEBUG_KEYSTORE" | tr -d ' \r\n\t' | base64 -d > ~/.android/debug.keystore && keytool -list -keystore ~/.android/debug.keystore -storepass android -alias androiddebugkey >/dev/null && echo "Sabit imza kullaniliyor"
           else
             echo "::warning::ANDROID_DEBUG_KEYSTORE tanimli degil; APK her derlemede farkli imzalanir, uygulama ici guncelleme kurulamaz."
           fi
