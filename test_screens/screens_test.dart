@@ -81,8 +81,9 @@ void main() {
         '/api/sporlar/maclar': {
           'hazir': true,
           'maclar': [
-            {'id': '401', 'ev': 'Örnek Basket A', 'deplasman': 'Örnek Basket B', 'ligSlug': 'nba', 'lig': 'NBA', 'tarih': '2030-01-01T18:00:00Z', 'asama': ''},
-            {'id': 'sdb:1', 'ev': 'Örnek Basket C', 'deplasman': 'Örnek Basket D', 'ligSlug': 'tsdb.4475', 'lig': 'Türkiye Basketbol Süper Ligi', 'tarih': '2030-01-01T17:00:00Z', 'asama': '11. hafta'},
+            {'id': '401', 'ev': 'Örnek Basket A', 'deplasman': 'Örnek Basket B', 'ligSlug': 'nba', 'lig': 'NBA', 'ulke': 'ABD', 'tarih': '2030-01-01T18:00:00Z', 'asama': ''},
+            {'id': 'sdb:1', 'ev': 'Örnek Basket C', 'deplasman': 'Örnek Basket D', 'ligSlug': 'tsdb.4475', 'lig': 'Türkiye Basketbol Süper Ligi', 'ulke': 'Türkiye', 'tarih': '2030-01-01T17:00:00Z', 'asama': '11. hafta'},
+            {'id': 'sdb:2', 'ev': 'Örnek Basket E', 'deplasman': 'Örnek Basket F', 'ligSlug': 'tsdb.4408', 'lig': 'Spanish Liga ACB', 'ulke': 'İspanya', 'tarih': '2030-01-01T19:00:00Z', 'asama': ''},
           ],
         },
         '/api/odemelerim': {

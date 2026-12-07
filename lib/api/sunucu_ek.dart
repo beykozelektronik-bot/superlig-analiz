@@ -175,6 +175,7 @@ class SporListesi {
         leagueSlug: j['ligSlug']?.toString() ?? '',
         leagueName: j['lig']?.toString() ?? '',
         stage: j['asama']?.toString() ?? '',
+        ulke: j['ulke']?.toString() ?? '',
       ));
     }
     return SporListesi(

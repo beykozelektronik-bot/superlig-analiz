@@ -10,6 +10,7 @@ export const IZINLI = {
   'eventspastleague.php': { parametreler: { id: /^\d{1,7}$/ }, sure: 60 * 60_000 },
   'eventslast.php': { parametreler: { id: /^\d{1,8}$/ }, sure: 60 * 60_000 },
   'eventsnext.php': { parametreler: { id: /^\d{1,8}$/ }, sure: 60 * 60_000 },
+  'eventsday.php': { parametreler: { d: /^\d{4}-\d{2}-\d{2}$/, s: /^Basketball$/ }, sure: 10 * 60_000 },
   'lookuptable.php': { parametreler: { l: /^\d{1,7}$/, s: /^\d{4}(-\d{4})?$/ }, sure: 3 * 60 * 60_000 },
 };
 
@@ -46,7 +47,7 @@ const ULKELER = {
   Gibraltar: ['Cebelitarık', 'gib', 'gi'],
 };
 
-function ulkeBilgisi(ad) {
+export function ulkeBilgisi(ad) {
   const u = ULKELER[ad];
   if (u) return { ulke: u[0], kod: u[1], bayrak: u[2] };
   const kod = String(ad).toLowerCase().replace(/[^a-z]/g, '').slice(0, 3) || 'xxx';

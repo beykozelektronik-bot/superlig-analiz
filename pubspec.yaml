@@ -1,7 +1,7 @@
 name: superlig_analiz
 description: Anında Maç Analizi
 publish_to: none
-version: 4.1.1+6
+version: 4.2.0+7
 
 environment:
   sdk: ">=3.4.0 <4.0.0"
