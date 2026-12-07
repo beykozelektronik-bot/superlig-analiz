@@ -269,8 +269,19 @@ export function sporVeriKur({ cagir = fetch, sportsdb = null, tjk = null, simdi 
           if (!sportsdb) return [];
           return sdbBasketbolMaclari(await sportsdb.getir('eventsnextleague.php', { id: lig.id }), lig, t);
         }
-        const url = `${ESPN}/basketball/${lig.slug}/scoreboard?dates=${gunMetni(t)}-${gunMetni(t + 2 * 24 * 60 * DK)}&limit=300`;
-        return espnBasketbolMaclari(await json(url, 5 * DK), lig, t);
+        // ESPN tarih aralığı + limit sorgusunu 400 ile reddediyor: gün gün tek tarihle sorulur.
+        const taban = `${ESPN}/basketball/${lig.slug}/scoreboard`;
+        const gunler = await Promise.all([0, 1, 2].map(async (g) => {
+          try {
+            return espnBasketbolMaclari(await json(`${taban}?dates=${gunMetni(t + g * 24 * 60 * DK)}`, 5 * DK), lig, t);
+          } catch (e) {
+            log.warn?.(`[spor] ${lig.slug} gün ${g}: ${String(e?.message ?? e).slice(0, 100)}`);
+            return null;
+          }
+        }));
+        if (gunler.some((x) => x)) return gunler.filter(Boolean).flat();
+        // Hiçbir gün gelmezse parametresiz (ESPN'in varsayılan günü) denenir
+        return espnBasketbolMaclari(await json(taban, 5 * DK), lig, t);
       } catch (e) {
         log.warn?.(`[spor] ${lig.slug}: ${String(e?.message ?? e).slice(0, 100)}`);
         return [];
