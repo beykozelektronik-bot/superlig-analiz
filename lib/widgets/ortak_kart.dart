@@ -81,8 +81,8 @@ class OrtakKararKarti extends StatelessWidget {
                   child: Text(
                     _secimMetni(ortak['secim'].toString()),
                     style: const TextStyle(
-                      color: kBrand,
-                      fontWeight: FontWeight.w600,
+                      color: kAccent,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                 ),

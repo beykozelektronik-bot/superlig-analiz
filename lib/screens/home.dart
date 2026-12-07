@@ -4,6 +4,7 @@ import '../data/repository.dart';
 import '../data/leagues.dart';
 import '../models.dart';
 import '../storage.dart';
+import '../sporlar.dart';
 import '../widgets/footer.dart';
 import '../theme.dart';
 import 'analysis.dart';
@@ -18,8 +19,9 @@ import 'settings.dart';
 class HomeScreen extends StatefulWidget {
   final Repository? repository;
   final List<League>? catalog;
+  final String spor; // açılışta seçili spor
 
-  const HomeScreen({super.key, this.repository, this.catalog});
+  const HomeScreen({super.key, this.repository, this.catalog, this.spor = 'futbol'});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -38,6 +40,19 @@ class _HomeScreenState extends State<HomeScreen> {
   
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+
+  // Spor seçimi: futbol eski akışla, diğerleri sunucudaki listeyle
+  late String _spor = widget.spor;
+  Future<SporListesi>? _sporFuture;
+
+  void _sporSec(String kod) {
+    if (kod == _spor) return;
+    setState(() {
+      _spor = kod;
+      _selectedMatch = null;
+    });
+    _loadMatches();
+  }
 
   @override
   void initState() {
@@ -141,6 +156,13 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   void _loadMatches() {
+    if (_spor != 'futbol') {
+      setState(() {
+        _selectedMatch = null;
+        _sporFuture = SunucuApi.instance.sporMaclari(_spor);
+      });
+      return;
+    }
     setState(() {
       _selectedMatch = null;
       if (_selectedLeague == null) {
@@ -168,12 +190,13 @@ class _HomeScreenState extends State<HomeScreen> {
     return '$day.$month.$year $hour:$minute';
   }
 
-  Widget _buildTeamLogo(String? logoUrl) {
+  Widget _buildTeamLogo(String? logoUrl, [String spor = 'futbol']) {
+    final ikon = sporBul(spor).ikon;
     if (logoUrl == null || logoUrl.trim().isEmpty) {
-      return const CircleAvatar(
+      return CircleAvatar(
         radius: 20,
         backgroundColor: kBrand,
-        child: Icon(Icons.sports_soccer, size: 22, color: kText),
+        child: Icon(ikon, size: 22, color: kText),
       );
     }
     return ClipOval(
@@ -183,10 +206,10 @@ class _HomeScreenState extends State<HomeScreen> {
         height: 40,
         fit: BoxFit.contain,
         errorBuilder: (context, error, stackTrace) {
-          return const CircleAvatar(
+          return CircleAvatar(
             radius: 20,
             backgroundColor: kBrand,
-            child: Icon(Icons.sports_soccer, size: 22, color: kText),
+            child: Icon(ikon, size: 22, color: kText),
           );
         },
       ),
@@ -236,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  _favoriYildizi(match),
+                  if (match.futbol) _favoriYildizi(match),
                   const Icon(
                     Icons.schedule,
                     size: 14,
@@ -250,7 +273,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       fontWeight: FontWeight.w600,
                     ),
                   ),
-                  if (_selectedLeague == null && match.leagueName.isNotEmpty) ...[
+                  if ((_selectedLeague == null || !match.futbol) && match.leagueName.isNotEmpty) ...[
                     const SizedBox(width: 8),
                     const Text('•', style: TextStyle(color: kTextSecondary)),
                     const SizedBox(width: 8),
@@ -269,12 +292,25 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
               const SizedBox(height: 14),
+              if (match.spor == 'at')
+                Column(
+                  children: [
+                    Text(match.home.name,
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w800, color: kText)),
+                    const SizedBox(height: 4),
+                    Text('${match.away.name}${match.stage.isEmpty ? '' : '\n${match.stage}'}',
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: kTextSecondary)),
+                  ],
+                )
+              else
               Row(
                 children: [
                   Expanded(
                     child: Column(
                       children: [
-                        _buildTeamLogo(match.home.logo),
+                        _buildTeamLogo(match.home.logo, match.spor),
                         const SizedBox(height: 8),
                         Text(
                           match.home.name,
@@ -302,7 +338,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   Expanded(
                     child: Column(
                       children: [
-                        _buildTeamLogo(match.away.logo),
+                        _buildTeamLogo(match.away.logo, match.spor),
                         const SizedBox(height: 8),
                         Text(
                           match.away.name,
@@ -617,19 +653,26 @@ class _HomeScreenState extends State<HomeScreen> {
           constraints: const BoxConstraints(maxWidth: 720),
           child: Column(
             children: [
-              if (!_isLoadingLeagues) _buildLeagueSelectorBar(),
+              _buildSporBar(),
+              if (!_isLoadingLeagues && _spor == 'futbol') _buildLeagueSelectorBar(),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
                 child: TextField(
                   controller: _searchController,
-                  decoration: const InputDecoration(
-                    hintText: 'Takım veya lig adı ile ara...',
-                    prefixIcon: Icon(Icons.search, color: kTextSecondary),
+                  decoration: InputDecoration(
+                    hintText: _spor == 'at'
+                        ? 'Hipodrom veya koşu ara...'
+                        : _spor == 'tenis'
+                            ? 'Oyuncu veya turnuva ara...'
+                            : 'Takım veya lig adı ile ara...',
+                    prefixIcon: const Icon(Icons.search, color: kTextSecondary),
                   ),
                 ),
               ),
               Expanded(
-                child: _isLoadingLeagues
+                child: _spor != 'futbol'
+                    ? _buildSporListesi()
+                    : _isLoadingLeagues
                     ? const Center(child: CircularProgressIndicator(color: kAccent))
                     : FutureBuilder<List<Match>>(
                         future: _matchesFuture,
@@ -815,6 +858,133 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildSporBar() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+      child: Row(
+        children: [
+          for (final s in sporlar)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: Material(
+                  color: _spor == s.kod ? kAccent : kSurface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(10),
+                    side: BorderSide(color: _spor == s.kod ? kAccent : kBrand),
+                  ),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => _sporSec(s.kod),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(s.ikon, size: 20, color: _spor == s.kod ? Colors.white : kAccent),
+                          const SizedBox(height: 2),
+                          Text(
+                            s.ad,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: FontWeight.w800,
+                              color: _spor == s.kod ? Colors.white : kText,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _bilgi(IconData ikon, String yazi, {bool dene = true}) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24.0),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(ikon, size: 48, color: kTextSecondary),
+            const SizedBox(height: 16),
+            Text(yazi, textAlign: TextAlign.center, style: Theme.of(context).textTheme.bodyLarge?.copyWith(color: kTextSecondary)),
+            if (dene) ...[
+              const SizedBox(height: 16),
+              FilledButton.icon(onPressed: _loadMatches, icon: const Icon(Icons.refresh), label: const Text('Yenile')),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Basketbol, tenis ve at yarışı listesi (lige / hipodroma göre gruplu)
+  Widget _buildSporListesi() {
+    final spor = sporBul(_spor);
+    return FutureBuilder<SporListesi>(
+      future: _sporFuture,
+      builder: (context, snapshot) {
+        if (snapshot.connectionState == ConnectionState.waiting) {
+          return const Center(child: CircularProgressIndicator(color: kAccent));
+        }
+        if (snapshot.hasError) {
+          final e = snapshot.error;
+          return _bilgi(Icons.error_outline, e is SunucuHata ? e.mesaj : '${spor.ad} listesi yüklenirken bir sorun oluştu.');
+        }
+        final veri = snapshot.data;
+        if (veri == null) return const SizedBox.shrink();
+        var maclar = veri.maclar;
+        if (_searchQuery.isNotEmpty) {
+          maclar = maclar.where((m) => '${m.home.name} ${m.away.name} ${m.leagueName}'.toLowerCase().contains(_searchQuery)).toList();
+        }
+        if (maclar.isEmpty) {
+          return _bilgi(spor.ikon, veri.mesaj.isNotEmpty
+              ? veri.mesaj
+              : _spor == 'at'
+                  ? 'Bugün için yaklaşan koşu bulunamadı.'
+                  : 'Yaklaşan ${spor.ad.toLowerCase()} maçı bulunamadı.');
+        }
+        final satirlar = <Object>[];
+        if (veri.kaynak.isNotEmpty) satirlar.add('Kaynak: ${veri.kaynak}');
+        final gruplar = <String, List<Match>>{};
+        for (final m in maclar) {
+          gruplar.putIfAbsent(m.leagueName.isEmpty ? 'Diğer' : m.leagueName, () => []).add(m);
+        }
+        for (final g in gruplar.entries) {
+          satirlar.add(g.key);
+          satirlar.addAll(g.value);
+        }
+        return RefreshIndicator(
+          color: kAccent,
+          onRefresh: () async => _loadMatches(),
+          child: ListView.builder(
+            padding: const EdgeInsets.only(top: 8, bottom: 16),
+            itemCount: satirlar.length,
+            itemBuilder: (context, i) {
+              final o = satirlar[i];
+              if (o is Match) return _buildMatchCard(o);
+              final s = o as String;
+              if (s.startsWith('Kaynak: ')) {
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                  child: Text(s, style: const TextStyle(color: kTextSecondary, fontSize: 12)),
+                );
+              }
+              return _buildSectionHeader(s);
+            },
+          ),
+        );
+      },
     );
   }
 

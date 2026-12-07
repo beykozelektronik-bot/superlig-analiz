@@ -6,6 +6,7 @@ import { islem } from './db.js';
 import { ayarlarKur, fiyatHesapla } from './ayarlar.js';
 import { ortakKararKur } from './ortakKarar.js';
 import { takipKur } from './takip.js';
+import { sporAl, SPORLAR } from './sporlar.js';
 import {
   parolaHashle, parolaDogrula, sahteDogrula, tokenUret, tokenHash, kodUret, kodHash, esitMi,
   odemeKoduUret, totpGizliUret, totpDogrula, HizSiniri,
@@ -68,7 +69,13 @@ function macAl(m) {
     lig: metinAl(m.lig, 'Lig adı', { maks: 80 }),
     tarih: metinAl(m.tarih, 'Tarih', { maks: 40, desen: /^[0-9T:.+\-Z ]+$/ }),
     asama: metinAl(m.asama, 'Aşama', { maks: 80 }),
+    spor: sporAlZorunlu(m.spor),
   };
+}
+function sporAlZorunlu(v) {
+  const s = sporAl(v);
+  if (!s) throw hata(400, 'Geçersiz spor.');
+  return s;
 }
 function idAl(v) {
   const n = Number(v);
@@ -81,7 +88,7 @@ function idAl(v) {
  * -> { isle(req, res), temizle(), takiliIade() }
  */
 export function uygulamaOlustur({
-  db, smtp, yz, sportsdb = null, espn = null, guncelleme = null, surumYayinlayici = null, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
+  db, smtp, yz, sportsdb = null, espn = null, sporVeri = null, guncelleme = null, surumYayinlayici = null, gizli, yoneticiEposta = '', izinliHostlar = null, publicDizini = null,
   simdi = () => Date.now(), log = console,
 }) {
   if (!gizli || gizli.length < 32) throw new Error('SUNUCU_GIZLI en az 32 karakter olmalı.');
@@ -90,6 +97,8 @@ export function uygulamaOlustur({
   const takip = takipKur({ db, espn: espn ?? { ozet: async () => null }, simdi, log });
   const ortak = yz?.adaylar && yz?.tekAnaliz ? ortakKararKur({ yz, log }) : null;
   async function veriZenginlestir(mac, veri) {
+    // Basketbol, tenis ve at yarışı verisini sunucu kendisi toplar (uygulamanın gönderdiği veri kullanılmaz)
+    if (mac.spor && mac.spor !== 'futbol') return sporVeri ? { ...(await sporVeri.analizVerisi(mac)) } : {};
     if (!espn) return veri;
     try {
       const oz = await espn.ozet(mac.ligSlug, mac.id);
@@ -504,6 +513,22 @@ export function uygulamaOlustur({
     }
   }
 
+  // ---------- Basketbol, tenis, at yarışı listesi ----------
+  async function sporMaclari(req, _g, _res, url) {
+    const k = kullaniciGerekli(req);
+    const spor = sporAl(url.searchParams.get('spor'));
+    if (!spor || spor === 'futbol') throw hata(400, 'Geçersiz spor.');
+    if (sinir.spor.engelli(String(k.id))) throw hata(429, 'Çok fazla istek, lütfen biraz bekleyin.');
+    sinir.spor.say(String(k.id));
+    if (!sporVeri) return { spor, ad: SPORLAR[spor], maclar: [], hazir: false, mesaj: `${SPORLAR[spor]} çok yakında eklenecek.` };
+    try {
+      return { spor, ad: SPORLAR[spor], ...(await sporVeri.maclar(spor)) };
+    } catch (e) {
+      log.warn?.(`[spor] ${spor}: ${String(e?.message ?? e).slice(0, 120)}`);
+      throw hata(502, 'Maç listesi şu an alınamadı, lütfen tekrar deneyin.');
+    }
+  }
+
   async function hareketlerim(req) {
     const k = kullaniciGerekli(req);
     return { hareketler: db.prepare('SELECT miktar, tur, aciklama, bakiye_sonra, zaman FROM kredi_hareketleri WHERE kullanici_id = ? ORDER BY id DESC LIMIT 100').all(k.id) };
@@ -563,7 +588,7 @@ export function uygulamaOlustur({
         throw hata(402, `Ücretsiz analiz hakkınız bitti ve krediniz yetersiz. Bu analiz ${f.fiyat} kredi, bakiyeniz ${q.kullaniciId.get(k.id).kredi} kredi.`, { yetersiz: true });
       }
       analizId = Number(db.prepare("INSERT INTO analizler (kullanici_id, istek_id, mac_id, ev, deplasman, lig, kategori, fiyat, ucretsiz, durum, zaman) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'isleniyor', ?)")
-        .run(k.id, istekId, mac.id, mac.ev, mac.deplasman, mac.lig, f.kategori, beklenen, sinirsiz ? 2 : ucretsiz ? 1 : 0, simdi()).lastInsertRowid);
+        .run(k.id, istekId, mac.id, mac.ev, mac.deplasman, mac.spor && mac.spor !== 'futbol' ? `${SPORLAR[mac.spor]}: ${mac.lig}`.slice(0, 120) : mac.lig, f.kategori, beklenen, sinirsiz ? 2 : ucretsiz ? 1 : 0, simdi()).lastInsertRowid);
     });
     sinir.analiz.say(String(k.id));
     calisanAnalizler.add(k.id);
@@ -571,7 +596,7 @@ export function uygulamaOlustur({
       // 2) Yapay zeka
       const { sonuc, kaynak } = await yzAnaliz(mac, await veriZenginlestir(mac, JSON.parse(veriMetni)));
       db.prepare("UPDATE analizler SET durum = 'tamam', sonuc = ?, kaynak = ?, bitis = ? WHERE id = ?").run(JSON.stringify(sonuc), kaynak, simdi(), analizId);
-      try { takip.analizKaydet(analizId, mac); } catch (e) { log.warn?.(`[takip] ${e?.message ?? e}`); }
+      if (mac.spor === 'futbol') try { takip.analizKaydet(analizId, mac); } catch (e) { log.warn?.(`[takip] ${e?.message ?? e}`); }
       const son = q.kullaniciId.get(k.id);
       return { sonuc, kaynak, fiyat: beklenen, ucretsiz, sinirsiz, kredi: son.kredi, ucretsizHak: son.ucretsiz_hak };
     } catch (e) {
@@ -609,7 +634,7 @@ export function uygulamaOlustur({
         throw Object.assign(new Error(`Kredi yetersiz (${f.fiyat} kredi gerekli).`), { kod: 'kredi' });
       }
       analizId = Number(db.prepare("INSERT INTO analizler (kullanici_id, istek_id, mac_id, ev, deplasman, lig, kategori, fiyat, ucretsiz, durum, zaman) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'isleniyor', ?)")
-        .run(k.id, istekId, mac.id, mac.ev, mac.deplasman, mac.lig, f.kategori, beklenen, sinirsiz ? 2 : ucretsiz ? 1 : 0, simdi()).lastInsertRowid);
+        .run(k.id, istekId, mac.id, mac.ev, mac.deplasman, mac.spor && mac.spor !== 'futbol' ? `${SPORLAR[mac.spor]}: ${mac.lig}`.slice(0, 120) : mac.lig, f.kategori, beklenen, sinirsiz ? 2 : ucretsiz ? 1 : 0, simdi()).lastInsertRowid);
     });
     try {
       const { sonuc, kaynak } = await yzAnaliz(mac, veri);
@@ -633,7 +658,9 @@ export function uygulamaOlustur({
   async function favorilerim(req) { const k = kullaniciGerekli(req); return { favoriler: takip.favoriler(k.id) }; }
   async function favoriEkle(req, g) {
     const k = dogrulanmisGerekli(req);
-    try { return { favori: takip.favoriEkle(k.id, macAl(g.mac)) }; } catch (e) { if (e instanceof HttpHata) throw e; throw hata(400, String(e?.message ?? e)); }
+    const mac = macAl(g.mac);
+    if (mac.spor !== 'futbol') throw hata(400, 'Favori takibi (ilk 11 bildirimi) yalnız futbol maçlarında var.');
+    try { return { favori: takip.favoriEkle(k.id, mac) }; } catch (e) { if (e instanceof HttpHata) throw e; throw hata(400, String(e?.message ?? e)); }
   }
   async function favoriSil(req, g) { const k = kullaniciGerekli(req); takip.favoriSil(k.id, idAl(g.id)); return { tamam: true }; }
   async function favoriOkundu(req, g) { const k = kullaniciGerekli(req); takip.okunduYap(k.id, idAl(g.id)); return { tamam: true }; }
@@ -946,6 +973,7 @@ export function uygulamaOlustur({
     ['GET', /^\/api\/hareketlerim$/, hareketlerim],
     ['POST', /^\/api\/odeme\/dekont$/, dekontYukle],
     ['GET', /^\/api\/spor\/ligler$/, sporLigler],
+    ['GET', /^\/api\/sporlar\/maclar$/, sporMaclari],
     ['GET', /^\/api\/spor\/([a-z]{3,30}\.php)$/, sporSorgu],
     ['POST', /^\/api\/analiz\/fiyat$/, analizFiyat],
     ['POST', /^\/api\/analiz$/, analiz],

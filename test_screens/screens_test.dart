@@ -78,6 +78,13 @@ void main() {
           'fiyatNormal': 10, 'fiyatOzel': 15,
           'iban': 'TR000000000000000000000000', 'ibanAd': 'Örnek Ad', 'banka': 'Örnek Banka',
         },
+        '/api/sporlar/maclar': {
+          'hazir': true,
+          'maclar': [
+            {'id': '401', 'ev': 'Örnek Basket A', 'deplasman': 'Örnek Basket B', 'ligSlug': 'nba', 'lig': 'NBA', 'tarih': '2030-01-01T18:00:00Z', 'asama': ''},
+            {'id': 'sdb:1', 'ev': 'Örnek Basket C', 'deplasman': 'Örnek Basket D', 'ligSlug': 'tsdb.4475', 'lig': 'Türkiye Basketbol Süper Ligi', 'tarih': '2030-01-01T17:00:00Z', 'asama': '11. hafta'},
+          ],
+        },
         '/api/odemelerim': {
           'odemeler': [
             {'id': 2, 'kod': 'AMA-ORNEK2', 'tutar': 250, 'kredi': 300, 'durum': 'bekliyor', 'olusturma': 0, 'dekont_sayisi': 0},
@@ -139,5 +146,57 @@ void main() {
       },
     );
     return cek(t, 'ekran-5-analiz', AnalysisScreen(saved: a));
+  });
+  testWidgets('basketbol listesi', (t) => cek(t, 'ekran-7-basketbol', HomeScreen(repository: _OrnekRepo(), catalog: _ligler, spor: 'basketbol')));
+  testWidgets('basketbol analiz', (t) {
+    final a = Analysis(
+      id: '2',
+      title: 'Örnek Basket A - Örnek Basket B',
+      provider: 'Örnek veri',
+      text: '',
+      createdAt: DateTime(2026, 12, 7, 12),
+      result: const {
+        'spor': 'basketbol',
+        'taraflar': {'ev': 'Örnek Basket A', 'deplasman': 'Örnek Basket B'},
+        'kazanan': {'ev': 64, 'deplasman': 36},
+        'ilkYari': {'ev': 58, 'deplasman': 42},
+        'toplamSayi': {'cizgi': 221.5, 'ust': 54},
+        'handikap': {'cizgi': -5.5, 'evKarsilar': 51},
+        'skorTahmini': '114-107',
+        'ortak': {'toplam': 5, 'hemfikir': 4, 'secim': 'Örnek Basket A kazanır'},
+        'oranKaynakli': true,
+        'yorum': 'Bu ekran örnek veriyle oluşturulmuştur.',
+        'guven': 'Orta',
+        'veriNotu': 'Örnek.',
+      },
+    );
+    return cek(t, 'ekran-8-basketbol-analiz', AnalysisScreen(saved: a));
+  });
+  testWidgets('at yarisi analiz', (t) {
+    final a = Analysis(
+      id: '3',
+      title: 'Bursa 1. Koşu (Bursa Hipodromu)',
+      provider: 'Örnek veri',
+      text: '',
+      createdAt: DateTime(2026, 12, 7, 12),
+      result: const {
+        'spor': 'at',
+        'atlar': [
+          {'no': 4, 'ad': 'ÖRNEK AT A', 'kazanma': 31, 'ilk3': 70},
+          {'no': 2, 'ad': 'ÖRNEK AT B', 'kazanma': 24, 'ilk3': 62},
+          {'no': 10, 'ad': 'ÖRNEK AT C', 'kazanma': 15, 'ilk3': 45},
+          {'no': 7, 'ad': 'ÖRNEK AT D', 'kazanma': 12, 'ilk3': 38},
+          {'no': 1, 'ad': 'ÖRNEK AT E', 'kazanma': 18, 'ilk3': 41},
+        ],
+        'kazanan': 4,
+        'ilk3': [4, 2, 1],
+        'ortak': {'toplam': 5, 'hemfikir': 3, 'secim': '4 numara (ÖRNEK AT A) kazanır'},
+        'oranKaynakli': true,
+        'yorum': 'Bu ekran örnek veriyle oluşturulmuştur.',
+        'guven': 'Orta',
+        'veriNotu': 'Örnek.',
+      },
+    );
+    return cek(t, 'ekran-9-at-analiz', AnalysisScreen(saved: a));
   });
 }

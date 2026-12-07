@@ -1,4 +1,5 @@
 import { oranlardanTahmin } from './oranlar.js';
+import { sporOrtakBirlestir } from './sporlar.js';
 
 function secim1X2(macSonucu) {
   if (!macSonucu) return '1';
@@ -68,6 +69,8 @@ function yuvarlaUclu(uclu) {
 export function ortakKararKur({ yz, log = console }) {
   return {
     async analizEt(mac, veri) {
+      const spor = mac?.spor && mac.spor !== 'futbol' ? mac.spor : 'futbol';
+      const gecerli = (res) => (spor === 'futbol' ? !!res?.macSonucu : !!res?.spor);
       const bitisZamani = Date.now() + 100000;
       const tumAdaylar = (await yz.adaylar()) || [];
       const basarili = [];
@@ -90,7 +93,7 @@ export function ortakKararKur({ yz, log = console }) {
             const res = await Promise.race([analizPromise, timerPromise]);
             clearTimeout(timerId);
 
-            if (res && res.macSonucu) {
+            if (gecerli(res)) {
               if (basarili.length < 5) {
                 basarili.push({ ad, model, sonuc: res });
               }
@@ -112,6 +115,10 @@ export function ortakKararKur({ yz, log = console }) {
 
       if (basarili.length === 0) {
         throw new Error('Yapay zeka servislerinden geçerli yanıt alınamadı.');
+      }
+
+      if (spor !== 'futbol') {
+        return { sonuc: sporOrtakBirlestir(spor, basarili, mac, veri ?? {}), kaynak: 'ortak-' + basarili.length };
       }
 
       const toplam = basarili.length;

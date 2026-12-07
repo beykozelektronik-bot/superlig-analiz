@@ -10,6 +10,8 @@ import { smtpKur } from './smtp.js';
 import { yzKur, SAGLAYICI_ADLARI } from './yz.js';
 import { sportsDbKur } from './sportsdb.js';
 import { espnKur } from './espnSunucu.js';
+import { sporVeriKur } from './sporVeri.js';
+import { tjkKur } from './tjk.js';
 import { guncellemeKur } from './guncelleme.js';
 import { surumYayinlaKur } from './surumYayinla.js';
 import { uygulamaOlustur, SURUM } from './uygulama.js';
@@ -49,6 +51,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   };
   const modeller = Object.fromEntries(SAGLAYICI_ADLARI.map((a) => [a, e[`${a.toUpperCase()}_MODEL`] || '']));
   const izinliHostlar = (e.IZINLI_HOSTLAR || 'mac.anindaustam.com.tr').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean);
+  const sportsdb = sportsDbKur({ anahtar: e.SPORTSDB_KEY || '', db });
   const { uygulama } = await sunucuBaslat({
     host, port, db,
     gizli: e.SUNUCU_GIZLI || '',
@@ -60,8 +63,9 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
       gonderen: e.SMTP_GONDEREN || '', sertifikaDogrula: e.SMTP_SERTIFIKA_DOGRULA !== '0',
     }),
     yz: yzKur({ anahtarlar, modeller }),
-    sportsdb: sportsDbKur({ anahtar: e.SPORTSDB_KEY || '', db }),
+    sportsdb,
     espn: espnKur(),
+    sporVeri: sporVeriKur({ sportsdb, tjk: e.AT_YARISI === '0' ? null : tjkKur() }),
     guncelleme: guncellemeKur({ dizin: e.SURUM_DIZINI || '/var/lib/mac-analiz/surumler' }),
     surumYayinlayici: surumYayinlaKur({ dizin: e.SURUM_DIZINI || '/var/lib/mac-analiz/surumler' }),
   });

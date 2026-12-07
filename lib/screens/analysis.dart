@@ -9,6 +9,7 @@ import '../theme.dart';
 import '../widgets/footer.dart';
 import 'auth.dart';
 import '../widgets/ortak_kart.dart';
+import '../widgets/spor_sonuc.dart';
 import 'credits.dart';
 
 class AnalysisScreen extends StatefulWidget {
@@ -107,8 +108,8 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       setState(() {
         _statusMessage = 'Maç verileri ve istatistikler toplanıyor...';
       });
-      final repository = Repository();
-      final matchDataMap = await repository.matchData(match);
+      // Basketbol, tenis ve at yarışı verisini sunucu kendisi toplar
+      final Map<String, dynamic> matchDataMap = match.futbol ? await Repository().matchData(match) : {'spor': match.spor};
       if (!mounted) return;
 
       // 3) Analizi sunucuda yaptır (aynı istek kimliği tekrar denemede çift ücreti önler)
@@ -121,7 +122,9 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       if (!mounted) return;
 
       final rawResponse = jsonEncode(sonuc.sonuc);
-      final parsedResult = {
+      final parsedResult = !match.futbol || SporSonucKartlari.destekler(sonuc.sonuc)
+          ? Map<String, dynamic>.from(sonuc.sonuc)
+          : {
         ...parseResult(rawResponse),
         // Sürüm 4 ek alanları (ortak karar, oran, kadro, uyarı) korunur
         for (final k in const ['ortak', 'oranKaynakli', 'kadroAciklandi', 'uyari'])
@@ -129,7 +132,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
       };
       final analysis = Analysis(
         id: DateTime.now().millisecondsSinceEpoch.toString(),
-        title: '${match.home.name} - ${match.away.name}',
+        title: match.spor == 'at' ? '${match.home.name} (${match.leagueName})' : '${match.home.name} - ${match.away.name}',
         provider: 'Anında Maç Analizi (${sonuc.kaynak})',
         text: rawResponse,
         result: parsedResult,
@@ -308,6 +311,12 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           const SizedBox(height: 16),
           OrtakKararKarti(result: _analysis!.result),
           const SizedBox(height: 16),
+          if (SporSonucKartlari.destekler(_analysis!.result)) ...[
+            SporSonucKartlari(result: _analysis!.result),
+            _buildCommentCard(context),
+            const SizedBox(height: 16),
+            _buildMetaInfoCard(context),
+          ] else ...[
           _buildMatchResultCard(context),
           const SizedBox(height: 16),
           _buildHalfResultsCard(context),
@@ -319,6 +328,7 @@ class _AnalysisScreenState extends State<AnalysisScreen> {
           _buildCommentCard(context),
           const SizedBox(height: 16),
           _buildMetaInfoCard(context),
+          ],
           const SizedBox(height: 16),
           Card(
             color: kSurface,
