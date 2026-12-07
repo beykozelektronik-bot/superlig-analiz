@@ -2,6 +2,9 @@ import { mkdirSync, copyFileSync, renameSync, readFileSync, writeFileSync, exist
 import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 
+const API = 'https://api.github.com/repos/beykozelektronik-bot/superlig-analiz';
+const GH_BASLIK = { Accept: 'application/vnd.github+json', 'User-Agent': 'AnindaMacAnalizi' };
+
 export function surumYayinlaKur({ dizin = '/var/lib/mac-analiz/surumler', cagir = fetch, log = console, simdi = Date.now } = {}) {
   let calisiyor = false;
 
@@ -23,7 +26,20 @@ export function surumYayinlaKur({ dizin = '/var/lib/mac-analiz/surumler', cagir 
       try {
         const notlar = String(notMetni || 'Yeni sürüm hazır.').slice(0, 500);
         
-        const pubRes = await cagir('https://raw.githubusercontent.com/beykozelektronik-bot/superlig-analiz/main/pubspec.yaml');
+        // main'deki son değişikliğin derlemesi bitmeden yayınlanırsa surum.json yeni kodu,
+        // indirilen dosyalar ise ESKİ derlemeyi taşır; uygulama sürekli "güncelle" der. Önce bunu denetle.
+        const anaRes = await cagir(`${API}/commits/main`, { headers: GH_BASLIK });
+        if (!anaRes.ok) throw new Error('GitHub son değişiklik bilgisi alınamadı.');
+        const anaSha = (await anaRes.json()).sha;
+        const isRes = await cagir(`${API}/actions/runs?branch=main&event=push&per_page=10`, { headers: GH_BASLIK });
+        if (!isRes.ok) throw new Error('GitHub derleme durumu alınamadı.');
+        const is = ((await isRes.json()).workflow_runs || []).find((r) => r.head_sha === anaSha);
+        if (!is || is.status !== 'completed') {
+          throw new Error('Yeni sürüm henüz derleniyor (GitHub). 10-15 dakika sonra tekrar "Yeni sürümü yayınla" deyin.');
+        }
+        if (is.conclusion !== 'success') throw new Error('Son derleme GitHub\'da başarısız oldu; yayınlanmadı.');
+
+        const pubRes = await cagir(`https://raw.githubusercontent.com/beykozelektronik-bot/superlig-analiz/${anaSha}/pubspec.yaml`);
         if (!pubRes.ok) throw new Error('pubspec.yaml alınamadı.');
         const pubText = await pubRes.text();
         const match = pubText.match(/^version:\s*(\d+\.\d+\.\d+)\+(\d+)/m);
