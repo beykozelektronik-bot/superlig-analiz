@@ -1,18 +1,19 @@
 // Basketbol ve tenis maç listesi ile analiz verisi (sunucuda toplanır, uygulamaya hazır gider).
-// Kaynaklar: ESPN (NBA, WNBA, NCAA, ATP, WTA) ve TheSportsDB (Türkiye Basketbol Süper Ligi, EuroLeague, EuroCup).
+// Kaynaklar: ESPN (NBA, WNBA, NCAA, ATP, WTA; NBA'de bahis oranı) ve TheSportsDB (dünyadaki tüm basketbol ligleri, günlük liste).
 // At yarışı: TJK'nın herkese açık günlük CSV programı (tjk.js).
 import { kosuVerisi } from './tjk.js';
+import { ulkeBilgisi } from './sportsdb.js';
 
 const ESPN = 'https://site.api.espn.com/apis/site/v2/sports';
 const DK = 60_000;
 
 export const BASKETBOL_LIGLERI = [
-  { slug: 'tsdb.4475', ad: 'Türkiye Basketbol Süper Ligi', kaynak: 'sportsdb', id: '4475' },
-  { slug: 'tsdb.4546', ad: 'EuroLeague', kaynak: 'sportsdb', id: '4546' },
-  { slug: 'tsdb.4547', ad: 'EuroCup', kaynak: 'sportsdb', id: '4547' },
-  { slug: 'nba', ad: 'NBA', kaynak: 'espn' },
-  { slug: 'wnba', ad: 'WNBA', kaynak: 'espn' },
-  { slug: 'mens-college-basketball', ad: 'NCAA (ABD Üniversite)', kaynak: 'espn' },
+  { slug: 'tsdb.4475', ad: 'Türkiye Basketbol Süper Ligi', kaynak: 'sportsdb', id: '4475', ulke: 'Türkiye' },
+  { slug: 'tsdb.4546', ad: 'EuroLeague', kaynak: 'sportsdb', id: '4546', ulke: 'Avrupa' },
+  { slug: 'tsdb.4547', ad: 'EuroCup', kaynak: 'sportsdb', id: '4547', ulke: 'Avrupa' },
+  { slug: 'nba', ad: 'NBA', kaynak: 'espn', ulke: 'ABD' },
+  { slug: 'wnba', ad: 'WNBA', kaynak: 'espn', ulke: 'ABD' },
+  { slug: 'mens-college-basketball', ad: 'NCAA (ABD Üniversite)', kaynak: 'espn', ulke: 'ABD' },
 ];
 export const TENIS_TURLARI = [
   { slug: 'atp', ad: 'ATP (Erkekler)' },
@@ -75,13 +76,21 @@ export function espnBasketbolMaclari(veri, lig, simdi) {
       id: String(e.id), spor: 'basketbol',
       ev: kisa(ev.team?.displayName ?? ev.team?.name), deplasman: kisa(dep.team?.displayName ?? dep.team?.name),
       evLogo: logoAl(ev.team), depLogo: logoAl(dep.team),
-      ligSlug: lig.slug, lig: lig.ad, tarih: new Date(t).toISOString(), asama: kisa(c.notes?.[0]?.headline ?? ''), durum,
+      ligSlug: lig.slug, lig: lig.ad, ulke: lig.ulke ?? '', tarih: new Date(t).toISOString(), asama: kisa(c.notes?.[0]?.headline ?? ''), durum,
     });
   }
   return liste;
 }
 
-/** TheSportsDB eventsnextleague -> maç listesi */
+// ESPN'den gelen ligler TheSportsDB listesinde tekrar gösterilmez
+const ESPN_LIG_DESENI = /^(NBA|WNBA|NCAA)\b/i;
+const TR_FARK = 3 * 60 * DK;
+const trTarih = (t) => new Date(t + TR_FARK).toISOString().slice(0, 10);
+
+/**
+ * TheSportsDB eventsnextleague / eventsday -> maç listesi.
+ * lig verilmezse her maçın kendi ligi ve ülkesi kullanılır (eventsday).
+ */
 export function sdbBasketbolMaclari(veri, lig, simdi) {
   const liste = [];
   for (const e of Array.isArray(veri?.events) ? veri.events : []) {
@@ -89,11 +98,15 @@ export function sdbBasketbolMaclari(veri, lig, simdi) {
     const zaman = e.strTimestamp ? Date.parse(/[zZ+]/.test(e.strTimestamp.slice(10)) ? e.strTimestamp : `${e.strTimestamp}Z`)
       : Date.parse(`${e.dateEvent}T${e.strTime || '00:00:00'}Z`);
     if (!Number.isFinite(zaman) || zaman < simdi - 3 * 60 * DK || zaman > simdi + 8 * 24 * 60 * DK) continue;
+    if (!e.strHomeTeam || !e.strAwayTeam) continue;
+    if (!lig && ESPN_LIG_DESENI.test(String(e.strLeague ?? ''))) continue;
+    const l = lig ?? { slug: /^\d{1,7}$/.test(String(e.idLeague)) ? `tsdb.${e.idLeague}` : 'tsdb.0', ad: kisa(e.strLeague || 'Diğer', 60) };
+    const ulke = lig?.ulke ?? (e.strCountry ? ulkeBilgisi(e.strCountry).ulke : '');
     liste.push({
       id: `sdb:${e.idEvent}`, spor: 'basketbol',
       ev: kisa(e.strHomeTeam), deplasman: kisa(e.strAwayTeam),
       evLogo: e.strHomeTeamBadge || null, depLogo: e.strAwayTeamBadge || null,
-      ligSlug: lig.slug, lig: lig.ad, tarih: new Date(zaman).toISOString(), asama: e.intRound ? `${e.intRound}. hafta` : '', durum: 'pre',
+      ligSlug: l.slug, lig: l.ad, ulke, tarih: new Date(zaman).toISOString(), asama: e.intRound ? `${e.intRound}. hafta` : '', durum: 'pre',
       _ek: { evId: String(e.idHomeTeam ?? ''), depId: String(e.idAwayTeam ?? '') },
     });
   }
@@ -123,7 +136,7 @@ export function espnTenisMaclari(veri, tur, simdi) {
           id: String(c.id), spor: 'tenis',
           ev: ad(oyuncular[0]), deplasman: ad(oyuncular[1]),
           evLogo: oyuncular[0]?.athlete?.flag?.href ?? null, depLogo: oyuncular[1]?.athlete?.flag?.href ?? null,
-          ligSlug: tur.slug, lig: kisa(`${turnuva}${tur_ ? ` · ${tur_}` : ''}`, 80), tarih: new Date(t).toISOString(), asama: tur_, durum,
+          ligSlug: tur.slug, lig: turnuva || tur.ad, ulke: tur.slug.toUpperCase(), tarih: new Date(t).toISOString(), asama: tur_, durum,
           _ek: { turnuva, tur: tur_, grup: g?.grouping?.displayName ?? '', mac: c, tumMaclar },
         });
       }
@@ -241,6 +254,15 @@ export function sporVeriKur({ cagir = fetch, sportsdb = null, tjk = null, simdi 
 
   async function basketbolMaclari() {
     const t = simdi();
+    // Günün tüm basketbol maçları (Türkiye saatiyle bugün, yarın, öbür gün)
+    const gunluk = sportsdb ? [0, 1, 2].map(async (g) => {
+      try {
+        return sdbBasketbolMaclari(await sportsdb.getir('eventsday.php', { d: trTarih(t + g * 24 * 60 * DK), s: 'Basketball' }), null, t);
+      } catch (e) {
+        log.warn?.(`[spor] basketbol günlük: ${String(e?.message ?? e).slice(0, 100)}`);
+        return [];
+      }
+    }) : [];
     const isler = BASKETBOL_LIGLERI.map(async (lig) => {
       try {
         if (lig.kaynak === 'sportsdb') {
@@ -254,7 +276,15 @@ export function sporVeriKur({ cagir = fetch, sportsdb = null, tjk = null, simdi 
         return [];
       }
     });
-    return (await Promise.all(isler)).flat();
+    // Aynı maç iki sorgudan gelirse bir kez gösterilir (ligin kendi listesi öncelikli)
+    const gorulen = new Set();
+    const sonuc = [];
+    for (const m of [...(await Promise.all(isler)).flat(), ...(await Promise.all(gunluk)).flat()]) {
+      if (gorulen.has(m.id)) continue;
+      gorulen.add(m.id);
+      sonuc.push(m);
+    }
+    return sonuc;
   }
 
   async function tenisMaclari() {
@@ -285,7 +315,7 @@ export function sporVeriKur({ cagir = fetch, sportsdb = null, tjk = null, simdi 
     }
     else return { maclar: [], hazir: false, mesaj: 'Bu spor desteklenmiyor.' };
     liste.sort((a, b) => Date.parse(a.tarih) - Date.parse(b.tarih));
-    return { maclar: kaydet(liste.slice(0, 400)), hazir: true, ...(spor === 'at' ? { kaynak: 'TJK' } : {}) };
+    return { maclar: kaydet(liste.slice(0, 1000)), hazir: true, ...(spor === 'at' ? { kaynak: 'TJK' } : {}) };
   }
 
   /** Maç kaydını bulur; sunucu yeniden başladıysa listeyi bir kez yeniler. */

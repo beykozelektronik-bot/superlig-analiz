@@ -20,7 +20,7 @@ void main() {
       'hazir': true,
       'kaynak': 'TJK',
       'maclar': [
-        {'id': 'at:4:20261207:1', 'ev': 'Bursa 1. Koşu', 'deplasman': '12 at · 1300m Kum', 'ligSlug': 'tjk.4', 'lig': 'Bursa Hipodromu', 'tarih': '2026-12-07T10:30:00.000Z', 'asama': 'Maiden'},
+        {'ulke': 'Türkiye', 'id': 'at:4:20261207:1', 'ev': 'Bursa 1. Koşu', 'deplasman': '12 at · 1300m Kum', 'ligSlug': 'tjk.4', 'lig': 'Bursa Hipodromu', 'tarih': '2026-12-07T10:30:00.000Z', 'asama': 'Maiden'},
         {'id': '', 'tarih': 'x'},
         'bozuk',
       ],
@@ -30,6 +30,7 @@ void main() {
     final m = l.maclar.first;
     expect(m.spor, 'at');
     expect(m.home.name, 'Bursa 1. Koşu');
+    expect(m.ulke, 'Türkiye');
     expect(m.date.toUtc(), DateTime.utc(2026, 12, 7, 10, 30));
     expect(SporListesi.fromJson('tenis', {'hazir': false, 'mesaj': 'yakında'}).mesaj, 'yakında');
   });

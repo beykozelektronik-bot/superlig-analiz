@@ -209,7 +209,9 @@ test('ESPN basketbol ve tenis listesi', () => {
   const t = espnTenisMaclari(tsb, { slug: 'atp', ad: 'ATP' }, SIMDI);
   assert.equal(t.length, 1);
   assert.equal(t[0].ev, 'Ali Yılmaz', 'sıra numarasına göre birinci oyuncu');
-  assert.equal(t[0].lig, 'Antalya Open · Quarterfinal');
+  assert.equal(t[0].lig, 'Antalya Open');
+  assert.equal(t[0].asama, 'Quarterfinal');
+  assert.equal(t[0].ulke, 'ATP');
   const v = tenisVerisi(t[0]);
   assert.equal(v.setSayisi, 3);
   assert.equal(v.oyuncu1.siralama, 120);
@@ -225,6 +227,35 @@ test('TheSportsDB basketbol listesi', () => {
   assert.equal(l.length, 1, '8 günden uzak maçlar alınmaz');
   assert.equal(l[0].id, 'sdb:2571282');
   assert.equal(l[0].tarih, '2026-12-11T16:00:00.000Z');
+});
+
+test('TheSportsDB günlük liste: her maçın kendi ligi ve ülkesi, NBA tekrarlanmaz', () => {
+  const l = sdbBasketbolMaclari({ events: [
+    { idEvent: '11', idLeague: '4408', strLeague: 'Spanish Liga ACB', strCountry: 'Spain', strTimestamp: '2026-12-07T19:00:00', strHomeTeam: 'Real Madrid', strAwayTeam: 'Barcelona', idHomeTeam: '1', idAwayTeam: '2' },
+    { idEvent: '12', idLeague: '4387', strLeague: 'NBA', strCountry: 'USA', strTimestamp: '2026-12-07T23:00:00', strHomeTeam: 'Lakers', strAwayTeam: 'Celtics' },
+    { idEvent: '13', idLeague: '4999', strLeague: 'Bilinmeyen Lig', strCountry: 'Narnia', strTimestamp: '2026-12-07T17:00:00', strHomeTeam: 'A', strAwayTeam: 'B' },
+  ] }, null, SIMDI);
+  assert.deepEqual(l.map((m) => [m.id, m.ligSlug, m.lig, m.ulke]), [
+    ['sdb:11', 'tsdb.4408', 'Spanish Liga ACB', 'İspanya'],
+    ['sdb:13', 'tsdb.4999', 'Bilinmeyen Lig', 'Narnia'],
+  ]);
+});
+
+test('basketbol listesi: günlük sorgu 3 gün, tekrar eden maç bir kez', async () => {
+  const sorgular = [];
+  const sahteSdb = {
+    async getir(dosya, p) {
+      sorgular.push(`${dosya}?${new URLSearchParams(p)}`);
+      if (dosya === 'eventsday.php') return { events: [{ idEvent: '2571282', idLeague: '4475', strLeague: 'Turkish Basketbol Super Ligi', strCountry: 'Turkey', strTimestamp: '2026-12-07T17:00:00', strHomeTeam: 'Besiktas', strAwayTeam: 'Denizli' }] };
+      return { events: [{ idEvent: '2571282', strTimestamp: '2026-12-07T17:00:00', strHomeTeam: 'Besiktas', strAwayTeam: 'Denizli' }] };
+    },
+  };
+  const sv = sporVeriKur({ cagir: async () => Response.json({ events: [] }), sportsdb: sahteSdb, simdi: () => SIMDI, log: sessiz });
+  const r = await sv.maclar('basketbol');
+  assert.deepEqual(sorgular.filter((x) => x.startsWith('eventsday')).sort(), [
+    'eventsday.php?d=2026-12-07&s=Basketball', 'eventsday.php?d=2026-12-08&s=Basketball', 'eventsday.php?d=2026-12-09&s=Basketball']);
+  assert.equal(r.maclar.filter((m) => m.id === 'sdb:2571282').length, 1);
+  assert.equal(r.maclar.find((m) => m.id === 'sdb:2571282').lig, 'Türkiye Basketbol Süper Ligi', 'sabit ligin Türkçe adı öncelikli');
 });
 
 // ---------- Uçtan uca ----------

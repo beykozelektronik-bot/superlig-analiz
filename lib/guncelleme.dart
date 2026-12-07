@@ -8,7 +8,7 @@ import 'api/sunucu.dart';
 import 'theme.dart';
 
 // pubspec.yaml içindeki "+" sonrası sayı ile AYNI olmalı (test denetler); yoksa uygulama sürekli "güncelle" der.
-const int kUygulamaKodu = 6;
+const int kUygulamaKodu = 7;
 
 Future<void> guncellemeKontrol(BuildContext context) async {
   if (!Platform.isAndroid && !Platform.isWindows) return;

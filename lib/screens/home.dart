@@ -44,12 +44,16 @@ class _HomeScreenState extends State<HomeScreen> {
   // Spor seçimi: futbol eski akışla, diğerleri sunucudaki listeyle
   late String _spor = widget.spor;
   Future<SporListesi>? _sporFuture;
+  int _sporGun = 0; // 0: tümü, 1: bugün, 2: yarın
+  String? _sporLig; // seçili lig (ligSlug); null ise tüm ligler
 
   void _sporSec(String kod) {
     if (kod == _spor) return;
     setState(() {
       _spor = kod;
       _selectedMatch = null;
+      _sporGun = 0;
+      _sporLig = null;
     });
     _loadMatches();
   }
@@ -944,10 +948,29 @@ class _HomeScreenState extends State<HomeScreen> {
         final veri = snapshot.data;
         if (veri == null) return const SizedBox.shrink();
         var maclar = veri.maclar;
-        if (_searchQuery.isNotEmpty) {
-          maclar = maclar.where((m) => '${m.home.name} ${m.away.name} ${m.leagueName}'.toLowerCase().contains(_searchQuery)).toList();
+        final tumMaclar = maclar;
+        if (_sporGun != 0) {
+          final now = DateTime.now();
+          final hedef = DateTime(now.year, now.month, now.day).add(Duration(days: _sporGun - 1));
+          maclar = maclar.where((m) {
+            final d = m.date.toLocal();
+            return d.year == hedef.year && d.month == hedef.month && d.day == hedef.day;
+          }).toList();
         }
+        if (_sporLig != null) maclar = maclar.where((m) => m.leagueSlug == _sporLig).toList();
+        if (_searchQuery.isNotEmpty) {
+          maclar = maclar
+              .where((m) => '${m.home.name} ${m.away.name} ${m.leagueName} ${m.ulke}'.toLowerCase().contains(_searchQuery))
+              .toList();
+        }
+        final filtreler = _spor == 'at' ? const SizedBox.shrink() : _sporFiltreleri(tumMaclar);
         if (maclar.isEmpty) {
+          if (tumMaclar.isNotEmpty) {
+            return Column(children: [
+              filtreler,
+              Expanded(child: _bilgi(spor.ikon, 'Bu seçime uygun maç yok. Gün veya lig seçimini değiştirin.', dene: false)),
+            ]);
+          }
           return _bilgi(spor.ikon, veri.mesaj.isNotEmpty
               ? veri.mesaj
               : _spor == 'at'
@@ -956,15 +979,28 @@ class _HomeScreenState extends State<HomeScreen> {
         }
         final satirlar = <Object>[];
         if (veri.kaynak.isNotEmpty) satirlar.add('Kaynak: ${veri.kaynak}');
+        // Türkiye önce, sonra ülke ve lig adına göre; lig içinde saate göre
+        final sirali = List<Match>.of(maclar)
+          ..sort((a, b) {
+            int tr(Match m) => m.ulke == 'Türkiye' ? 0 : 1;
+            var c = tr(a).compareTo(tr(b));
+            if (c == 0) c = a.ulke.compareTo(b.ulke);
+            if (c == 0) c = a.leagueName.compareTo(b.leagueName);
+            if (c == 0) c = a.date.compareTo(b.date);
+            return c;
+          });
         final gruplar = <String, List<Match>>{};
-        for (final m in maclar) {
-          gruplar.putIfAbsent(m.leagueName.isEmpty ? 'Diğer' : m.leagueName, () => []).add(m);
+        for (final m in sirali) {
+          final lig = m.leagueName.isEmpty ? 'Diğer' : m.leagueName;
+          gruplar.putIfAbsent(m.ulke.isEmpty ? lig : '${m.ulke} · $lig', () => []).add(m);
         }
         for (final g in gruplar.entries) {
           satirlar.add(g.key);
           satirlar.addAll(g.value);
         }
-        return RefreshIndicator(
+        return Column(children: [
+          filtreler,
+          Expanded(child: RefreshIndicator(
           color: kAccent,
           onRefresh: () async => _loadMatches(),
           child: ListView.builder(
@@ -983,6 +1019,111 @@ class _HomeScreenState extends State<HomeScreen> {
               return _buildSectionHeader(s);
             },
           ),
+        )),
+        ]);
+      },
+    );
+  }
+
+  /// Gün seçimi ve "Tüm ligler" düğmesi (basketbol, tenis)
+  Widget _sporFiltreleri(List<Match> tum) {
+    Widget gun(int deger, String ad) => Padding(
+          padding: const EdgeInsets.only(right: 8),
+          child: ChoiceChip(
+            label: Text(ad, style: const TextStyle(fontWeight: FontWeight.w700)),
+            selected: _sporGun == deger,
+            showCheckmark: false,
+            selectedColor: kAccent,
+            backgroundColor: kSurface,
+            labelStyle: TextStyle(color: _sporGun == deger ? Colors.white : kText),
+            side: const BorderSide(color: kBrand),
+            onSelected: (_) => setState(() => _sporGun = deger),
+          ),
+        );
+    final secili = _sporLig == null ? null : tum.where((m) => m.leagueSlug == _sporLig).firstOrNull;
+    return SizedBox(
+      height: 52,
+      child: ListView(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        children: [
+          ActionChip(
+            avatar: const Icon(Icons.list, size: 16, color: kAccent),
+            label: Text(
+              secili == null ? (_spor == 'tenis' ? 'Tüm turnuvalar' : 'Tüm ligler') : secili.leagueName,
+              style: const TextStyle(fontWeight: FontWeight.w700),
+            ),
+            backgroundColor: _sporLig == null ? kSurface : kBrand,
+            side: const BorderSide(color: kBrand),
+            onPressed: () => _sporLigSec(tum),
+          ),
+          if (_sporLig != null)
+            IconButton(
+              tooltip: 'Lig seçimini kaldır',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.close, size: 18, color: kAccent),
+              onPressed: () => setState(() => _sporLig = null),
+            ),
+          const SizedBox(width: 8),
+          gun(0, 'Tümü'),
+          gun(1, 'Bugün'),
+          gun(2, 'Yarın'),
+        ],
+      ),
+    );
+  }
+
+  /// Ülkelere göre gruplu lig / turnuva seçimi
+  void _sporLigSec(List<Match> tum) {
+    final ligler = <String, (String, String, int)>{}; // slug -> (ülke, ad, maç sayısı)
+    for (final m in tum) {
+      final o = ligler[m.leagueSlug];
+      ligler[m.leagueSlug] = (m.ulke.isEmpty ? 'Diğer' : m.ulke, m.leagueName, (o?.$3 ?? 0) + 1);
+    }
+    final sirali = ligler.entries.toList()
+      ..sort((a, b) {
+        int tr(String u) => u == 'Türkiye' ? 0 : 1;
+        var c = tr(a.value.$1).compareTo(tr(b.value.$1));
+        if (c == 0) c = a.value.$1.compareTo(b.value.$1);
+        if (c == 0) c = a.value.$2.compareTo(b.value.$2);
+        return c;
+      });
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: kBackground,
+      isScrollControlled: true,
+      builder: (c) {
+        final satirlar = <Widget>[
+          ListTile(
+            leading: const Icon(Icons.public, color: kAccent),
+            title: Text(_spor == 'tenis' ? 'Tüm turnuvalar' : 'Tüm ligler', style: const TextStyle(fontWeight: FontWeight.w800)),
+            trailing: Text('${tum.length} maç', style: const TextStyle(color: kTextSecondary)),
+            onTap: () {
+              setState(() => _sporLig = null);
+              Navigator.pop(c);
+            },
+          ),
+        ];
+        String? onceki;
+        for (final e in sirali) {
+          if (e.value.$1 != onceki) satirlar.add(_buildSectionHeader(e.value.$1));
+          onceki = e.value.$1;
+          satirlar.add(ListTile(
+            dense: true,
+            selected: _sporLig == e.key,
+            selectedColor: kAccent,
+            title: Text(e.value.$2, style: const TextStyle(fontWeight: FontWeight.w600)),
+            trailing: Text('${e.value.$3}', style: const TextStyle(color: kTextSecondary)),
+            onTap: () {
+              setState(() => _sporLig = e.key);
+              Navigator.pop(c);
+            },
+          ));
+        }
+        return DraggableScrollableSheet(
+          expand: false,
+          initialChildSize: 0.75,
+          builder: (_, kaydir) => ListView(controller: kaydir, children: satirlar),
         );
       },
     );
