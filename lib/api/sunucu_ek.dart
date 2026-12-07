@@ -189,7 +189,13 @@ class SporListesi {
 extension SunucuSpor on SunucuApi {
   /// spor: 'basketbol' | 'tenis' | 'at'
   Future<SporListesi> sporMaclari(String spor) async {
-    final v = await _istek('/api/sporlar/maclar?spor=${Uri.encodeQueryComponent(spor)}', sure: const Duration(seconds: 40));
-    return SporListesi.fromJson(spor, v);
+    try {
+      final v = await _istek('/api/sporlar/maclar?spor=${Uri.encodeQueryComponent(spor)}', sure: const Duration(seconds: 40));
+      return SporListesi.fromJson(spor, v);
+    } on SunucuHata catch (e) {
+      // Eski sunucuda bu uç nokta yok
+      if (e.durum == 404) throw const SunucuHata('Sunucu henüz yeni sürüme güncellenmedi. Lütfen biraz sonra tekrar deneyin.', durum: 404);
+      rethrow;
+    }
   }
 }

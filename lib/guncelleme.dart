@@ -7,7 +7,8 @@ import 'package:open_filex/open_filex.dart';
 import 'api/sunucu.dart';
 import 'theme.dart';
 
-const int kUygulamaKodu = 4;
+// pubspec.yaml içindeki "+" sonrası sayı ile AYNI olmalı (test denetler); yoksa uygulama sürekli "güncelle" der.
+const int kUygulamaKodu = 6;
 
 Future<void> guncellemeKontrol(BuildContext context) async {
   if (!Platform.isAndroid && !Platform.isWindows) return;
