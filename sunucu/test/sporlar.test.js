@@ -334,3 +334,27 @@ test('uçtan uca: spor listesi, basketbol ve at yarışı analizi, favori yalnı
   const { spor, ...eski } = mac;
   assert.equal((await istek('/api/analiz/fiyat', { govde: { mac: eski }, token })).durum, 200);
 });
+
+test('ESPN basketbol: gün gün tek tarihle sorulur, aralık/limit yok; hepsi düşerse parametresiz denenir', async () => {
+  const istenen = [];
+  const olay = { id: '501', date: '2026-12-08T00:30Z', competitions: [{ status: { type: { state: 'pre' } }, competitors: [{ homeAway: 'home', team: { displayName: 'Knicks' } }, { homeAway: 'away', team: { displayName: 'Bulls' } }] }] };
+  const sv = sporVeriKur({
+    cagir: async (url) => {
+      istenen.push(url);
+      if (url.includes('/basketball/nba/scoreboard?dates=')) return Response.json({ events: [olay] });
+      if (url.includes('/basketball/wnba/scoreboard?dates=')) return new Response('{}', { status: 400 });
+      if (url.endsWith('/basketball/wnba/scoreboard')) return Response.json({ events: [{ ...olay, id: '601' }] });
+      return new Response('{}', { status: 404 });
+    },
+    simdi: () => Date.parse('2026-12-07T12:00:00Z'),
+    log: { info() {}, warn() {}, error() {} },
+  });
+  const r = await sv.maclar('basketbol');
+  const espn = istenen.filter((u) => u.includes('/scoreboard'));
+  assert.ok(espn.every((u) => !u.includes('limit=') && !/dates=\d{8}-/.test(u)), espn.join('\n'));
+  assert.ok(espn.some((u) => u.endsWith('nba/scoreboard?dates=20261207')));
+  assert.ok(espn.some((u) => u.endsWith('nba/scoreboard?dates=20261209')));
+  const maclar = r.maclar ?? r;
+  assert.equal(maclar.filter((m) => m.id.endsWith('501')).length, 1, 'aynı maç bir kez');
+  assert.ok(maclar.some((m) => m.id.endsWith('601')), 'parametresiz yedek çalışır');
+});
