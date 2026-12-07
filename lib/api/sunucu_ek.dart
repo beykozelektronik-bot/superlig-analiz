@@ -147,3 +147,49 @@ extension SunucuEk on SunucuApi {
     return SurumBilgisi.fromJson(v);
   }
 }
+
+/// Basketbol, tenis ve at yarışı listesinin sunucudan gelen hali.
+class SporListesi {
+  final List<Match> maclar;
+  final bool hazir;
+  final String mesaj;
+  final String kaynak;
+  const SporListesi({required this.maclar, this.hazir = true, this.mesaj = '', this.kaynak = ''});
+
+  /// Sunucu cevabını çözer (test edilebilsin diye ayrı).
+  factory SporListesi.fromJson(String spor, Map<String, dynamic> v) {
+    final liste = <Match>[];
+    for (final e in (v['maclar'] as List?) ?? const []) {
+      if (e is! Map) continue;
+      final j = Map<String, dynamic>.from(e);
+      final id = j['id']?.toString() ?? '';
+      final tarih = DateTime.tryParse(j['tarih']?.toString() ?? '');
+      if (id.isEmpty || tarih == null) continue;
+      liste.add(Match(
+        id: id,
+        source: 'sunucu',
+        spor: spor,
+        date: tarih.toLocal(),
+        home: Team(id: '', name: j['ev']?.toString() ?? '', logo: j['evLogo'] as String?),
+        away: Team(id: '', name: j['deplasman']?.toString() ?? '', logo: j['depLogo'] as String?),
+        leagueSlug: j['ligSlug']?.toString() ?? '',
+        leagueName: j['lig']?.toString() ?? '',
+        stage: j['asama']?.toString() ?? '',
+      ));
+    }
+    return SporListesi(
+      maclar: liste,
+      hazir: v['hazir'] != false,
+      mesaj: v['mesaj']?.toString() ?? '',
+      kaynak: v['kaynak']?.toString() ?? '',
+    );
+  }
+}
+
+extension SunucuSpor on SunucuApi {
+  /// spor: 'basketbol' | 'tenis' | 'at'
+  Future<SporListesi> sporMaclari(String spor) async {
+    final v = await _istek('/api/sporlar/maclar?spor=${Uri.encodeQueryComponent(spor)}', sure: const Duration(seconds: 40));
+    return SporListesi.fromJson(spor, v);
+  }
+}

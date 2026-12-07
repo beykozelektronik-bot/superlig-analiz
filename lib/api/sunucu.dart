@@ -283,6 +283,7 @@ class SunucuApi {
         'lig': m.leagueName,
         'tarih': m.date.toUtc().toIso8601String(),
         'asama': m.stage,
+        'spor': m.spor,
       };
 
   Future<FiyatBilgisi> analizFiyat(Match m) async =>

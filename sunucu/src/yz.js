@@ -1,5 +1,6 @@
 // Yapay zeka çağrıları SUNUCUDA yapılır; anahtarlar yalnızca ortam dosyasında durur, uygulamaya hiç gitmez.
 // Sıra panelden ayarlanır; anahtarı olmayan sağlayıcı atlanır, biri hata verirse sıradakine geçilir.
+import { SPOR_ISTEMLERI, sporKullaniciIstemi, sporSonucCoz } from './sporlar.js';
 
 export const YEDEK_MODELLER = {
   gemini: ['gemini-flash-latest', 'gemini-2.5-flash-lite', 'gemini-2.0-flash'],
@@ -183,7 +184,7 @@ const UYUMLU = {
 
 function uyumluSaglayici(ad) {
   const [adres, varsayilanModel] = UYUMLU[ad];
-  return async ({ anahtar, model, kullanici, cagir }) => {
+  return async ({ anahtar, model, kullanici, cagir, sistem = SISTEM_ISTEMI }) => {
     const v = await istek(
       adres,
       {
@@ -192,7 +193,7 @@ function uyumluSaglayici(ad) {
         body: JSON.stringify({
           model: model || varsayilanModel,
           messages: [
-            { role: 'system', content: SISTEM_ISTEMI },
+            { role: 'system', content: sistem },
             { role: 'user', content: kullanici },
           ],
           response_format: { type: 'json_object' },
@@ -210,7 +211,7 @@ export const SAGLAYICI_ADLARI = ['gemini', 'groq', 'openrouter', 'mistral', 'cer
 const ANAHTARSIZ = new Set(['pollinations']);
 
 const SAGLAYICILAR = {
-  async gemini({ anahtar, model, kullanici, cagir }) {
+  async gemini({ anahtar, model, kullanici, cagir, sistem = SISTEM_ISTEMI }) {
     const m = model || 'gemini-flash-latest';
     const v = await istek(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(m)}:generateContent`,
@@ -218,7 +219,7 @@ const SAGLAYICILAR = {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': anahtar },
         body: JSON.stringify({
-          systemInstruction: { parts: [{ text: SISTEM_ISTEMI }] },
+          systemInstruction: { parts: [{ text: sistem }] },
           contents: [{ role: 'user', parts: [{ text: kullanici }] }],
           generationConfig: { responseMimeType: 'application/json' },
         }),
@@ -233,7 +234,7 @@ const SAGLAYICILAR = {
   mistral: uyumluSaglayici('mistral'),
   cerebras: uyumluSaglayici('cerebras'),
   openai: uyumluSaglayici('openai'),
-  async claude({ anahtar, model, kullanici, cagir }) {
+  async claude({ anahtar, model, kullanici, cagir, sistem = SISTEM_ISTEMI }) {
     const v = await istek(
       'https://api.anthropic.com/v1/messages',
       {
@@ -242,7 +243,7 @@ const SAGLAYICILAR = {
         body: JSON.stringify({
           model: model || 'claude-sonnet-5-5',
           max_tokens: 4000,
-          system: SISTEM_ISTEMI,
+          system: sistem,
           messages: [{ role: 'user', content: kullanici }],
         }),
       },
@@ -254,7 +255,7 @@ const SAGLAYICILAR = {
       .map((x) => x.text)
       .join('\n');
   },
-  async pollinations({ kullanici, cagir }) {
+  async pollinations({ kullanici, cagir, sistem = SISTEM_ISTEMI }) {
     const v = await istek(
       'https://text.pollinations.ai/openai',
       {
@@ -263,7 +264,7 @@ const SAGLAYICILAR = {
         body: JSON.stringify({
           model: 'openai',
           messages: [
-            { role: 'system', content: SISTEM_ISTEMI },
+            { role: 'system', content: sistem },
             { role: 'user', content: kullanici },
           ],
           response_format: { type: 'json_object' },
@@ -284,19 +285,26 @@ const SAGLAYICILAR = {
  * adaylar() -> kullanılabilir [ad, model] çiftleri dizisi
  * tekAnaliz(ad, model, mac, veri) -> sonucCoz(ham)
  */
+/** Maçın sporuna göre sistem istemi, kullanıcı istemi ve yanıt çözücü (futbol: eski akış aynen). */
+export function sporAyari(mac, veri) {
+  const spor = mac?.spor && mac.spor !== 'futbol' && SPOR_ISTEMLERI[mac.spor] ? mac.spor : 'futbol';
+  if (spor === 'futbol') return { sistem: SISTEM_ISTEMI, kullanici: kullaniciIstemi(mac, veri), coz: sonucCoz };
+  return { sistem: SPOR_ISTEMLERI[spor], kullanici: sporKullaniciIstemi(spor, mac, veri), coz: (h) => sporSonucCoz(spor, h) };
+}
+
 export function yzKur({ anahtarlar = {}, modeller = {}, cagir = fetch, log = console } = {}) {
   const kullanilabilir = (ad) => (ANAHTARSIZ.has(ad) ? anahtarlar[ad] !== 'kapali' : !!anahtarlar[ad]);
   const hazir = () => SAGLAYICI_ADLARI.filter(kullanilabilir);
 
   async function analizEt(mac, veri, sira) {
-    const kullanici = kullaniciIstemi(mac, veri);
+    const { sistem, kullanici, coz } = sporAyari(mac, veri);
     const denenen = [];
     for (const ad of sira) {
       if (!SAGLAYICILAR[ad] || !kullanilabilir(ad)) continue;
       const model = modeller[ad] && MODEL_DESENI.test(modeller[ad]) ? modeller[ad] : '';
       try {
-        const ham = await SAGLAYICILAR[ad]({ anahtar: anahtarlar[ad], model, kullanici, cagir });
-        return { sonuc: sonucCoz(ham), kaynak: ad };
+        const ham = await SAGLAYICILAR[ad]({ anahtar: anahtarlar[ad], model, kullanici, cagir, sistem });
+        return { sonuc: coz(ham), kaynak: ad };
       } catch (e) {
         // Anahtar veya ham istek ASLA günlüğe yazılmaz; sadece sağlayıcı adı ve kısa hata
         denenen.push(ad);
@@ -382,10 +390,10 @@ export function yzKur({ anahtarlar = {}, modeller = {}, cagir = fetch, log = con
     if (model && !MODEL_DESENI.test(model)) {
       throw new Error(`Geçersiz model: ${model}`);
     }
-    const kullanici = kullaniciIstemi(mac, veri);
+    const { sistem, kullanici, coz } = sporAyari(mac, veri);
     try {
-      const ham = await SAGLAYICILAR[ad]({ anahtar: anahtarlar[ad], model, kullanici, cagir });
-      return sonucCoz(ham);
+      const ham = await SAGLAYICILAR[ad]({ anahtar: anahtarlar[ad], model, kullanici, cagir, sistem });
+      return coz(ham);
     } catch (e) {
       const kisaHata = String(e?.message ?? e).slice(0, 120);
       (log.warn || log.error || log.log)?.(`[yz] ${ad}:${model} başarısız: ${kisaHata}`);

@@ -20,3 +20,10 @@ Node.js 22 + SQLite (node:sqlite), dış paket yok. Sadece 127.0.0.1:8096 dinler
 Sonraki girişte e-posta kodu ile yeniden kurulur.
 
 Anında Ustam tarafından yapılmıştır — https://anindaustam.com.tr
+
+## Basketbol, tenis ve at yarışı (sürüm 4.1)
+- Basketbol: NBA, WNBA, NCAA (ESPN; bahis oranı, derece, sakatlar, son 5 maç) ve Türkiye Basketbol Süper Ligi, EuroLeague, EuroCup (TheSportsDB; son 5 maç).
+- Tenis: ATP ve WTA tekler (ESPN; sıralama, turnuvadaki önceki maçlar). Ücretsiz kaynakta oran yok.
+- At yarışı: TJK'nın sitesinde herkese açık "CSV Program" dosyası, Türkiye hipodromları. AGF yüzdesi bahis oranı gibi kullanılır. Kapatmak için ortam dosyasına `AT_YARISI=0`.
+- Uç nokta: `GET /api/sporlar/maclar?spor=basketbol|tenis|at` (giriş gerekli). Analizde `mac.spor` gönderilir; verilmezse futbol sayılır (eski uygulamalar etkilenmez).
+- Korner, faul, ilk 11 ve favori bildirimi yalnız futbolda.

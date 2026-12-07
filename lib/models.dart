@@ -230,6 +230,7 @@ class Match {
   final String leagueName;
   final String? leagueLogo;
   final String stage; // turnuva aşaması (ör. "Final"); fiyat hesabında kullanılır
+  final String spor; // 'futbol' | 'basketbol' | 'tenis' | 'at'
 
   const Match({
     required this.id,
@@ -241,11 +242,15 @@ class Match {
     this.leagueName = '',
     this.leagueLogo,
     this.stage = '',
+    this.spor = 'futbol',
   });
+
+  bool get futbol => spor == 'futbol';
 
   Map<String, dynamic> toJson() => {
         'id': id,
         'source': source,
+        'spor': spor,
         'stage': stage,
         'date': date.toIso8601String(),
         'home': home.toJson(),
@@ -265,6 +270,7 @@ class Match {
       home: Team.fromJson((json['home'] as Map<String, dynamic>?) ?? {}),
       away: Team.fromJson((json['away'] as Map<String, dynamic>?) ?? {}),
       stage: json['stage'] as String? ?? '',
+      spor: json['spor'] as String? ?? 'futbol',
       leagueSlug: json['leagueSlug'] as String? ?? '',
       leagueName: json['leagueName'] as String? ?? '',
       leagueLogo: json['leagueLogo'] as String?,
