@@ -12,7 +12,7 @@ const baslikKodla = (s) => (/^[\x20-\x7e]*$/.test(s) ? s : `=?UTF-8?B?${b64(s)}?
 export function smtpKur({ host = '', port = 465, kullanici = '', parola = '', gonderen = '', guvenli = true, sertifikaDogrula = true, log = console } = {}) {
   const yapilandirildi = !!(host && kullanici && parola);
 
-  async function gonder({ kime, konu, metin, ekler = [] }) {
+  async function gonder({ kime, konu, metin, html = '', ekler = [] }) {
     if (!yapilandirildi) throw new Error('E-posta gönderimi yapılandırılmamış (SMTP ayarları boş).');
     if (!/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(kime)) throw new Error('Geçersiz alıcı.');
     const kimden = gonderen || kullanici;
@@ -27,14 +27,23 @@ export function smtpKur({ host = '', port = 465, kullanici = '', parola = '', go
         `From: ${baslikKodla(kimden.replace(/<.*>/, '').trim() || 'Anında Maç Analizi')} <${adres}>`, `To: <${kime}>`, `Subject: ${baslikKodla(konu)}`,
         `Message-ID: <${Date.now()}.${randomBytes(8).toString('hex')}@${adres.split('@')[1] || 'anindaustam.com.tr'}>`, 'MIME-Version: 1.0', `Date: ${new Date().toUTCString()}`,
       ];
+      // Gövde: düz metin; HTML verildiyse multipart/alternative (metin + HTML); ek varsa hepsi multipart/mixed içinde
+      const metinParca = ['Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...satirla(Buffer.from(metin, 'utf8'))];
+      let govde = metinParca;
+      if (html) {
+        const alt = `----=_AMA_ALT_${randomBytes(12).toString('hex')}`;
+        govde = [`Content-Type: multipart/alternative; boundary="${alt}"`, '',
+          `--${alt}`, ...metinParca,
+          `--${alt}`, 'Content-Type: text/html; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...satirla(Buffer.from(html, 'utf8')),
+          `--${alt}--`];
+      }
       let mesaj;
       if (!ekler.length) {
-        mesaj = [...ortak, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...satirla(Buffer.from(metin, 'utf8'))].join('\r\n');
+        mesaj = [...ortak, ...govde].join('\r\n');
       } else {
         // Ekli e-posta (dekont görüntüsü): multipart/mixed
         const sinir = `----=_AMA_${randomBytes(12).toString('hex')}`;
-        const parcalar = [...ortak, `Content-Type: multipart/mixed; boundary="${sinir}"`, '',
-          `--${sinir}`, 'Content-Type: text/plain; charset=UTF-8', 'Content-Transfer-Encoding: base64', '', ...satirla(Buffer.from(metin, 'utf8'))];
+        const parcalar = [...ortak, `Content-Type: multipart/mixed; boundary="${sinir}"`, '', `--${sinir}`, ...govde];
         for (const ek of ekler) {
           const ad = String(ek.ad).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 60);
           parcalar.push(`--${sinir}`, `Content-Type: ${ek.tur}; name="${ad}"`, 'Content-Transfer-Encoding: base64',
