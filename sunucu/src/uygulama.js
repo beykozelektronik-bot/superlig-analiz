@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { randomBytes } from 'node:crypto';
 import { islem } from './db.js';
+import { yoneticiPostasi, trZaman } from './yoneticiPosta.js';
 import { ayarlarKur, fiyatHesapla } from './ayarlar.js';
 import { ortakKararKur } from './ortakKarar.js';
 import { takipKur } from './takip.js';
@@ -161,6 +162,22 @@ export function uygulamaOlustur({
     return true;
   }
 
+  // ---------- Yöneticiye bildirim e-postaları (yeni üye, ödeme talebi, dekont) ----------
+  const PANEL_URL = 'https://mac.anindaustam.com.tr/yonetim';
+  /** Yöneticiye markalı e-posta gönderir; gönderilemezse yalnız günlüğe yazar (üyenin işlemi asla bozulmaz). */
+  async function yoneticiyeYaz(olay, { konu, ekler = [], ...icerik }) {
+    if (!yonetici || !smtp.yapilandirildi) return false;
+    const { metin, html } = yoneticiPostasi({ uygulama: 'Anında Maç Analizi', panelUrl: PANEL_URL, ...icerik });
+    try {
+      await smtp.gonder({ kime: yonetici, konu, metin, html, ekler });
+      log.log?.(`[eposta] yöneticiye gönderildi (${olay})`);
+      return true;
+    } catch (e) {
+      log.error?.(`[eposta] yöneticiye gönderilemedi (${olay}): ${String(e?.message ?? e).slice(0, 160)}`);
+      return false;
+    }
+  }
+
   // ---------- E-posta kodları ----------
   async function kodGonder(k, tur) {
     const anahtar = `${tur}:${k.id}`;
@@ -315,6 +332,14 @@ export function uygulamaOlustur({
       const ozet = await parolaHashle(parola);
       try { q.kullaniciEkle.run(eposta, ozet, simdi(), ayar.al('ucretsizAnaliz')); } catch { /* aynı anda iki kayıt */ }
       k = q.kullaniciEposta.get(eposta);
+      if (k && k.eposta !== yonetici) {
+        const toplam = db.prepare('SELECT COUNT(*) AS n FROM kullanicilar').get().n;
+        yoneticiyeYaz(`yeni üye ${k.id}`, {
+          konu: `Yeni üye: ${k.eposta}`, rozet: 'YENİ ÜYE', baslik: 'Yeni bir üye kayıt oldu',
+          giris: 'Anında Maç Analizi uygulamasına yeni bir kullanıcı kaydoldu. Üye e-postasını doğruladığında ücretsiz analiz hakkıyla kullanmaya başlayabilir.',
+          alanlar: [['E-posta', k.eposta], ['Kayıt zamanı', trZaman(k.olusturma)], ['Üye no', `#${k.id}`], ['Ücretsiz kredi', k.kredi], ['Toplam üye', toplam]],
+        });
+      }
       await kodGonder(k, 'eposta');
     } else if (!k.dogrulandi) {
       // Doğrulanmamış hesap yeniden kaydolursa parola güncellenir (adres sahibi kodu almadıkça işe yaramaz)
@@ -427,6 +452,12 @@ export function uygulamaOlustur({
         const r = db.prepare('INSERT INTO odemeler (kullanici_id, paket_id, tutar_tl, kredi, kod, olusturma) VALUES (?, ?, ?, ?, ?, ?)')
           .run(k.id, p.id, p.tutar, p.kredi, kod, simdi());
         kayitDus(k.id, 'odeme_talebi', { odeme: Number(r.lastInsertRowid), kod, tutar: p.tutar }, req);
+        yoneticiyeYaz(`ödeme talebi ${r.lastInsertRowid}`, {
+          konu: `Ödeme bildirimi: ${kod} - ${p.tutar} TL`, rozet: 'ÖDEME BİLDİRİMİ', baslik: `${p.tutar} TL ödeme bildirimi geldi`,
+          giris: 'Bir üye kredi paketi seçti ve havale bilgilerini aldı. Havale hesabınıza geçince dekont da ayrıca gelecek; banka hesabınızı bu açıklama koduyla kontrol edin.',
+          alanlar: [['Üye', k.eposta], ['Açıklama kodu', kod], ['Tutar', `${p.tutar} TL`], ['Kredi', p.kredi], ['Zaman', trZaman(simdi())], ['Durum', 'Onay bekliyor']],
+          dugme: 'Panelde ödemeyi incele',
+        });
         return { odeme: { id: Number(r.lastInsertRowid), kod, tutar: p.tutar, kredi: p.kredi, durum: 'bekliyor' }, iban: a.iban, ibanAd: a.ibanAd, banka: a.banka };
       } catch { /* çok nadir: kod çakıştı, yeniden üret */ }
     }
@@ -476,20 +507,15 @@ export function uygulamaOlustur({
       db.prepare('UPDATE odemeler SET dekont_sayisi = dekont_sayisi + 1 WHERE id = ?').run(id);
     });
     kayitDus(k.id, 'dekont_yuklendi', { odeme: id, kod: o.kod, boyut: veri.length }, req);
-    // Dekont yöneticiye e-postayla gider; e-posta gitmese de dekont panelde görünür
-    let eposta = false;
-    if (yonetici) {
-      const uzanti = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }[tur];
-      const metin = `Yeni havale dekontu yüklendi.\n\nAçıklama kodu: ${o.kod}\nTutar: ${o.tutar_tl} TL\nKredi: ${o.kredi}\nÜye: ${k.eposta}\n\n`
-        + 'Banka hesabınızda bu kod ve tutarla havaleyi kontrol edip yönetici panelinden onaylayın:\nhttps://mac.anindaustam.com.tr/yonetim\n\nAnında Ustam tarafından yapılmıştır\n';
-      try {
-        await smtp.gonder({ kime: yonetici, konu: `Dekont: ${o.kod} - ${o.tutar_tl} TL`, metin, ekler: [{ ad: `dekont-${o.kod}.${uzanti}`, tur, veri }] });
-        eposta = true;
-        log.log?.(`[eposta] dekont gönderildi (ödeme ${id})`);
-      } catch (e) {
-        log.error?.(`[eposta] dekont gönderilemedi (ödeme ${id}): ${String(e?.message ?? e).slice(0, 160)}`);
-      }
-    }
+    // Dekont yöneticiye e-postayla (ekiyle) gider; e-posta gitmese de dekont panelde görünür
+    const uzanti = { 'image/jpeg': 'jpg', 'image/png': 'png', 'application/pdf': 'pdf' }[tur];
+    const eposta = await yoneticiyeYaz(`dekont, ödeme ${id}`, {
+      konu: `Dekont: ${o.kod} - ${o.tutar_tl} TL`, rozet: 'ÖDEME YAPILDI', baslik: 'Üye "ödeme yaptım" dedi: dekont yüklendi',
+      giris: 'Üye havaleyi yaptığını bildirdi ve dekontunu yükledi (bu e-postanın ekinde). Banka hesabınızda bu kod ve tutarla havaleyi kontrol edip panelden onaylayın.',
+      alanlar: [['Üye', k.eposta], ['Açıklama kodu', o.kod], ['Tutar', `${o.tutar_tl} TL`], ['Kredi', o.kredi], ['Dekont', `dekont-${o.kod}.${uzanti}`], ['Zaman', trZaman(simdi())]],
+      dugme: 'Panelde onayla / reddet',
+      ekler: [{ ad: `dekont-${o.kod}.${uzanti}`, tur, veri }],
+    });
     return { tamam: true, mesaj: 'Dekontunuz alındı. Ödemeniz kontrol edilip onaylandığında kredi hesabınıza eklenecek.', eposta };
   }
 

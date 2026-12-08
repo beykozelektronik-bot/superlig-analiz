@@ -240,7 +240,12 @@ test('sınırsız kredi: yönetici açınca kredi düşmeden analiz, kapatınca 
 
 test('dekont: sahibi yükler, türü denetlenir, yöneticiye ekli e-posta gider, panelde görünür', async () => {
   const token = (await istek('/api/giris', { govde: { eposta: 'bedava@ornek.com', parola: 'Parola123' } })).v.token;
+  const oncekiTalep = gelenKutusu.length;
   const o = (await istek('/api/odeme', { govde: { paketId: 'p100' }, token })).v.odeme;
+  await new Promise((c) => setTimeout(c, 20));
+  const talep = gelenKutusu.slice(oncekiTalep).find((x) => x.kime === YONETICI);
+  assert.ok(talep, 'ödeme talebi yöneticiye e-postayla bildirilir');
+  assert.match(talep.konu, new RegExp(`Ödeme bildirimi: ${o.kod}`)); assert.match(talep.metin, /bedava@ornek\.com/); assert.match(talep.html, /ÖDEME BİLDİRİMİ/);
   const png = Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), Buffer.alloc(200, 1)]);
   assert.equal((await istek('/api/odeme/dekont', { govde: { id: o.id, veri: Buffer.from('<script>alert(1)</script>'.repeat(10)).toString('base64') }, token })).durum, 415);
   const baska = (await istek('/api/giris', { govde: { eposta: 'uye1@ornek.com', parola: 'Parola123' } })).v.token;
@@ -250,7 +255,7 @@ test('dekont: sahibi yükler, türü denetlenir, yöneticiye ekli e-posta gider,
   assert.equal(r.durum, 200, JSON.stringify(r.v)); assert.equal(r.v.eposta, true);
   const m = gelenKutusu[gelenKutusu.length - 1];
   assert.equal(gelenKutusu.length, once + 1); assert.equal(m.kime, YONETICI); assert.equal(m.ekler[0].tur, 'image/png');
-  assert.match(m.metin, new RegExp(o.kod));
+  assert.match(m.metin, new RegExp(o.kod)); assert.match(m.html, /Anında Ustam/);
   const liste = await yonetim(`odeme/${o.id}/dekontlar`);
   assert.equal(liste.v.dekontlar.length, 1);
   const dosya = await fetch(`${adres}/api/yonetim/dekont/${liste.v.dekontlar[0].id}`, { headers: { Cookie: yonetimCerez, ...Y } });
@@ -342,4 +347,23 @@ test('ek ligler: sadece üyeler, geçersiz sorgu reddedilir', async () => {
   assert.equal(m.durum, 200); assert.equal(m.v.events[0].idEvent, '9');
   assert.equal((await istek('/api/spor/eventsnextleague.php?id=abc', { token })).durum, 400);
   assert.equal((await istek('/api/spor/%2e%2e%2fben', { token })).durum, 404);
+});
+
+test('yeni üye kaydı yöneticiye e-postayla bildirilir; adres HTML içinde kaçışlanır', async () => {
+  const once = gelenKutusu.length;
+  await uyeOl('yeni.uye@ornek.com', 'Parola123', '10.0.0.77');
+  const m = gelenKutusu.slice(once).find((x) => x.kime === YONETICI);
+  assert.ok(m, 'yöneticiye yeni üye e-postası gider');
+  assert.equal(m.konu, 'Yeni üye: yeni.uye@ornek.com');
+  assert.match(m.metin, /E-posta: yeni\.uye@ornek\.com/); assert.match(m.html, /YENİ ÜYE/);
+  // Aynı adres doğrulanmışken tekrar kaydolursa yeni bildirim gitmez
+  const ikinci = gelenKutusu.length;
+  await istek('/api/kayit', { govde: { eposta: 'yeni.uye@ornek.com', parola: 'Parola123' }, basliklar: XFF('10.0.0.78') });
+  assert.equal(gelenKutusu.slice(ikinci).filter((x) => x.kime === YONETICI).length, 0);
+});
+
+test('yönetici e-posta şablonu: üye verisi HTML olarak çalışmaz', async () => {
+  const { yoneticiPostasi } = await import('../src/yoneticiPosta.js');
+  const { html, metin } = yoneticiPostasi({ uygulama: 'X', rozet: 'R', baslik: 'B', alanlar: [['Ad', '<img src=x onerror=alert(1)>']] });
+  assert.ok(!html.includes('<img src=x')); assert.match(html, /&lt;img/); assert.match(metin, /Ad: <img/);
 });
